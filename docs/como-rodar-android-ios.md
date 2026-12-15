@@ -89,3 +89,13 @@ eas build --platform ios --profile development
 - Cache antigo: rode `npx expo start -c`.
 - Porta ocupada: rode `npx expo start --port 8082`.
 - Localização: o app só deve pedir permissão quando o recurso for acionado; negar a permissão deve manter o uso manual/mock.
+
+## iPhone/TestFlight — estado em 15/12/2026
+
+- Projeto atualizado para **Expo SDK 58** (React Native 0.88), com imagem EAS `sdk-58` nos perfis iOS.
+- Bundle ID iOS: `br.com.vinculo.app`; build number inicial `1`, com `autoIncrement` remoto nos builds de loja/TestFlight.
+- Permissão iOS somente de localização aproximada durante o uso; privacy manifest configurado sem tracking.
+- Build interno em iPhone físico: `npm run build:ios:preview`.
+- Build para TestFlight/App Store Connect: `npm run build:ios:testflight`.
+- Envio ao TestFlight depois do build: `eas submit --platform ios --profile testflight --latest`.
+- Bloqueio atual: é necessária conta **Apple Developer ativa** e login interativo do titular com autenticação de dois fatores para o EAS criar/validar Distribution Certificate e Provisioning Profile. Não envie senha Apple por chat.

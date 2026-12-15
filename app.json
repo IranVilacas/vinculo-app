@@ -84,15 +84,19 @@
           "locationAlwaysPermission": false
         }
       ],
-      "expo-asset"
+      "expo-asset",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 220,
+          "resizeMode": "contain",
+          "backgroundColor": "#000000"
+        }
+      ]
     ],
     "scheme": "vinculo",
     "slug": "vinculo-app",
-    "splash": {
-      "image": "./assets/splash-icon.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#000000"
-    },
     "userInterfaceStyle": "automatic",
     "version": "1.0.0",
     "owner": "iranvilacasvrs-team",

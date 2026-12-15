@@ -1,41 +1,55 @@
 {
   "cli": {
-    "version": ">= 12.0.0",
+    "version": ">= 16.0.0",
     "appVersionSource": "remote"
   },
   "build": {
     "development": {
       "developmentClient": true,
       "distribution": "internal",
-      "node": "20.18.0",
+      "node": "22.23.3",
       "android": {
         "buildType": "apk"
       },
       "ios": {
-        "simulator": true
+        "simulator": true,
+        "image": "sdk-58"
       }
     },
     "preview": {
       "distribution": "internal",
-      "node": "20.18.0",
+      "node": "22.23.3",
       "environment": "preview",
       "android": {
         "buildType": "apk"
       },
       "ios": {
-        "simulator": false
+        "simulator": false,
+        "image": "sdk-58"
       }
     },
     "production": {
       "distribution": "store",
-      "node": "20.18.0",
+      "node": "22.23.3",
       "environment": "production",
       "autoIncrement": true,
       "android": {
         "buildType": "app-bundle"
       },
       "ios": {
-        "simulator": false
+        "simulator": false,
+        "image": "sdk-58"
+      }
+    },
+    "testflight": {
+      "extends": "production",
+      "distribution": "store",
+      "environment": "production",
+      "autoIncrement": true,
+      "node": "22.23.3",
+      "ios": {
+        "simulator": false,
+        "image": "sdk-58"
       }
     }
   },
@@ -45,6 +59,9 @@
         "track": "internal",
         "releaseStatus": "draft"
       },
+      "ios": {}
+    },
+    "testflight": {
       "ios": {}
     }
   }

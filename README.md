@@ -147,4 +147,5 @@ Scripts de produção (não executam publicação sozinhos):
 npm run config:check
 npm run build:android:production  # AAB para Google Play
 npm run build:ios:production      # IPA para App Store Connect/TestFlight
+npm run build:ios:testflight      # perfil TestFlight (requer Apple Developer)
 ```
