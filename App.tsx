@@ -440,6 +440,7 @@ export default function App() {
               profile={currentProfile}
               currentInterests={user.interests}
               distanceUnit={settings.distanceUnit}
+              theme={appTheme}
               onSwipe={handleSwipe}
               onOpenDetails={setDetailProfile}
             />
