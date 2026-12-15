@@ -1,28 +1,74 @@
 {
   "expo": {
     "android": {
-      "adaptiveIcon": {
-        "backgroundColor": "#000000",
-        "foregroundImage": "./assets/adaptive-icon.png"
-      },
       "package": "br.com.vinculo.app",
+      "versionCode": 1,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#000000"
+      },
       "permissions": [
-        "ACCESS_COARSE_LOCATION"
+        "android.permission.ACCESS_COARSE_LOCATION"
+      ],
+      "blockedPermissions": [
+        "android.permission.ACCESS_FINE_LOCATION",
+        "android.permission.ACCESS_BACKGROUND_LOCATION",
+        "android.permission.CAMERA",
+        "android.permission.READ_MEDIA_IMAGES",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.READ_CONTACTS",
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.VIBRATE"
       ]
     },
     "extra": {
       "mockData": true,
       "prototype": true,
+      "storeReleaseReady": false,
       "eas": {
         "projectId": "5d86184a-0bfc-4c3a-8100-084c89adf7be"
       }
     },
     "ios": {
       "bundleIdentifier": "br.com.vinculo.app",
+      "buildNumber": "1",
+      "supportsTablet": false,
       "infoPlist": {
-        "NSLocationWhenInUseUsageDescription": "O Vínculo usa sua localização aproximada, com permissão, para mostrar pessoas perto de você."
+        "NSLocationWhenInUseUsageDescription": "O Vínculo usa sua localização aproximada, somente com permissão e enquanto o app está em uso, para mostrar a região e pessoas perto de você."
       },
-      "supportsTablet": true
+      "config": {
+        "usesNonExemptEncryption": false
+      },
+      "privacyManifests": {
+        "NSPrivacyTracking": false,
+        "NSPrivacyTrackingDomains": [],
+        "NSPrivacyCollectedDataTypes": [
+          {
+            "NSPrivacyCollectedDataType": "NSPrivacyCollectedDataTypeCoarseLocation",
+            "NSPrivacyCollectedDataTypeLinked": false,
+            "NSPrivacyCollectedDataTypeTracking": false,
+            "NSPrivacyCollectedDataTypePurposes": [
+              "NSPrivacyCollectedDataTypePurposeAppFunctionality"
+            ]
+          }
+        ],
+        "NSPrivacyAccessedAPITypes": [
+          {
+            "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryUserDefaults",
+            "NSPrivacyAccessedAPITypeReasons": [
+              "CA92.1"
+            ]
+          },
+          {
+            "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryFileTimestamp",
+            "NSPrivacyAccessedAPITypeReasons": [
+              "C617.1"
+            ]
+          }
+        ]
+      }
     },
     "name": "Vínculo",
     "orientation": "portrait",
@@ -30,7 +76,12 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "O Vínculo usa sua localização aproximada, com permissão, para mostrar pessoas perto de você."
+          "locationWhenInUsePermission": "O Vínculo usa sua localização aproximada, somente com permissão e enquanto o app está em uso, para mostrar a região e pessoas perto de você.",
+          "isIosBackgroundLocationEnabled": false,
+          "isAndroidBackgroundLocationEnabled": false,
+          "isAndroidForegroundServiceEnabled": false,
+          "locationAlwaysAndWhenInUsePermission": false,
+          "locationAlwaysPermission": false
         }
       ],
       "expo-asset"
@@ -38,16 +89,18 @@
     "scheme": "vinculo",
     "slug": "vinculo-app",
     "splash": {
-      "backgroundColor": "#000000",
+      "image": "./assets/splash-icon.png",
       "resizeMode": "contain",
-      "image": "./assets/splash-icon.png"
+      "backgroundColor": "#000000"
     },
     "userInterfaceStyle": "automatic",
-    "version": "0.1.0",
+    "version": "1.0.0",
     "owner": "iranvilacasvrs-team",
     "icon": "./assets/icon.png",
     "web": {
       "favicon": "./assets/icon.png"
-    }
+    },
+    "primaryColor": "#000000",
+    "description": "Aplicativo de relacionamento sério para adultos (18+). MVP em preparação para lojas, atualmente com perfis fictícios e Premium demonstrativo."
   }
 }
