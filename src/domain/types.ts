@@ -8,6 +8,33 @@ export interface LocationPlace {
   longitude?: number;
 }
 
+export interface ProfileMusic {
+  title: string;
+  artist: string;
+  note: string;
+}
+
+export interface ProfilePresentation {
+  lookingForLabel: string;
+  lookingForChip: string;
+  galleryLabels: string[];
+  heightCm?: number;
+  education: string;
+  pronouns?: string;
+  orientation?: string;
+  languages: string[];
+  secretTalent: string;
+  family: string;
+  loveLanguage: string;
+  educationLevel: string;
+  communicationStyle: string;
+  physicalActivity: string;
+  drinking: string;
+  smoking: string;
+  socialMedia: string;
+  music: ProfileMusic;
+}
+
 export interface Profile {
   id: string;
   name: string;
@@ -23,6 +50,7 @@ export interface Profile {
   prompts: string[];
   likesYou: boolean;
   verifiedConcept: boolean;
+  presentation: ProfilePresentation;
 }
 
 export interface CurrentUser {
