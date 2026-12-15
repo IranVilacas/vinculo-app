@@ -86,6 +86,8 @@ export function discoveryRowToProfile(row: DiscoveryProfileRow): Profile {
       drinking: 'Não informado',
       smoking: 'Não informado',
       socialMedia: 'Não informado',
+      zodiac: 'Não informado',
+      pets: 'Não informado',
       music: {
         title: 'Música favorita',
         artist: 'A definir no perfil',
