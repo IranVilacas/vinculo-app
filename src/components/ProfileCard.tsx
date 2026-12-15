@@ -8,11 +8,11 @@ interface Props {
   profile: Profile;
   currentInterests: string[];
   onSwipe: (action: SwipeAction) => void;
+  onOpenDetails: (profile: Profile) => void;
 }
 
-const PHOTO_PANELS = 4;
 
-export function ProfileCard({ profile, currentInterests, onSwipe }: Props) {
+export function ProfileCard({ profile, currentInterests, onSwipe, onOpenDetails }: Props) {
   const pan = useRef(new Animated.ValueXY()).current;
   const [photoIndex, setPhotoIndex] = useState(0);
 
@@ -56,7 +56,9 @@ export function ProfileCard({ profile, currentInterests, onSwipe }: Props) {
   });
 
   const panelColors = [profile.gradient[0], profile.gradient[1], '#123c69', '#6d28d9'];
-  const panelLabels = ['Perfil fictício', 'Interesses', 'Valores', 'Conversa'];
+  const panelLabels = profile.presentation.galleryLabels.length
+    ? profile.presentation.galleryLabels
+    : ['Perfil fictício', 'Interesses', 'Valores', 'Conversa'];
 
   return (
     <Animated.View
@@ -71,9 +73,9 @@ export function ProfileCard({ profile, currentInterests, onSwipe }: Props) {
       <View style={styles.horizon} />
       <View style={styles.sun} />
 
-      <View style={styles.photoIndicators} accessibilityLabel={`Foto fictícia ${photoIndex + 1} de ${PHOTO_PANELS}`}>
-        {Array.from({ length: PHOTO_PANELS }).map((_, index) => (
-          <View key={index} style={[styles.photoIndicator, index === photoIndex && styles.photoIndicatorActive]} />
+      <View style={styles.photoIndicators} accessibilityLabel={`Foto fictícia ${photoIndex + 1} de ${panelLabels.length}`}>
+        {panelLabels.map((label, index) => (
+          <View key={`${label}-${index}`} style={[styles.photoIndicator, index === photoIndex && styles.photoIndicatorActive]} />
         ))}
       </View>
 
@@ -87,7 +89,7 @@ export function ProfileCard({ profile, currentInterests, onSwipe }: Props) {
         accessibilityRole="button"
         accessibilityLabel="Próximo painel do perfil"
         style={[styles.photoZone, styles.photoZoneRight]}
-        onPress={() => setPhotoIndex((current) => Math.min(PHOTO_PANELS - 1, current + 1))}
+        onPress={() => setPhotoIndex((current) => Math.min(panelLabels.length - 1, current + 1))}
       />
 
       <Animated.View style={[styles.stamp, styles.likeStamp, { opacity: likeOpacity }]}>
@@ -108,7 +110,21 @@ export function ProfileCard({ profile, currentInterests, onSwipe }: Props) {
         <Text style={styles.compatibilityText}>{compatibility(currentInterests, profile)}% compatível</Text>
       </View>
 
-      <View style={styles.info}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Abrir apresentação completa de ${profile.name}`}
+        style={styles.detailsButton}
+        onPress={() => onOpenDetails(profile)}
+      >
+        <Text style={styles.detailsButtonText}>↑</Text>
+      </Pressable>
+
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Ver perfil completo de ${profile.name}`}
+        style={styles.info}
+        onPress={() => onOpenDetails(profile)}
+      >
         <View style={styles.proximityBadge}>
           <Text style={styles.proximityText}>{profile.distanceKm <= 50 ? 'Perto de mim' : 'Descoberta'}</Text>
         </View>
@@ -130,7 +146,8 @@ export function ProfileCard({ profile, currentInterests, onSwipe }: Props) {
         </View>
 
         <Text style={styles.prompt} numberOfLines={2}>“{profile.prompts[0]}”</Text>
-      </View>
+        <Text style={styles.detailsHint}>Toque para ver a apresentação completa</Text>
+      </Pressable>
     </Animated.View>
   );
 }
@@ -216,4 +233,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 11, paddingVertical: 6, overflow: 'hidden', fontWeight: '700', fontSize: 12,
   },
   prompt: { color: 'rgba(255,255,255,0.92)', fontStyle: 'italic', lineHeight: 20, marginTop: 11 },
+  detailsHint: { color: 'rgba(255,255,255,0.78)', fontSize: 12, fontWeight: '800', marginTop: 10 },
+  detailsButton: {
+    position: 'absolute', right: 20, bottom: 292, zIndex: 7,
+    width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: 'rgba(15,23,42,0.82)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.28)',
+  },
+  detailsButtonText: { color: theme.colors.white, fontSize: 27, fontWeight: '900' },
 });
