@@ -10,17 +10,36 @@ if (existsSync('.env')) {
   }
 }
 
+let publicExtra = {};
+if (existsSync('app.json')) {
+  try {
+    publicExtra = JSON.parse(readFileSync('app.json', 'utf8'))?.expo?.extra ?? {};
+  } catch {
+    console.log('app.json: JSON inválido.');
+  }
+}
+
+const effective = {
+  EXPO_PUBLIC_SUPABASE_URL:
+    values.EXPO_PUBLIC_SUPABASE_URL || publicExtra.supabaseUrl || '',
+  EXPO_PUBLIC_SUPABASE_ANON_KEY:
+    values.EXPO_PUBLIC_SUPABASE_ANON_KEY || publicExtra.supabasePublishableKey || '',
+};
+
 let ok = true;
 for (const name of required) {
-  const value = values[name]?.trim();
+  const value = String(effective[name] ?? '').trim();
   const placeholder = !value || value.includes('SEU-PROJETO') || value.includes('COLE_A_');
-  console.log(`${name}: ${placeholder ? 'ausente/placeholder (modo mock)' : 'configurada'}`);
+  const source = values[name]?.trim() ? '.env/ambiente' : 'app.json público';
+  console.log(
+    `${name}: ${placeholder ? 'ausente/placeholder (modo mock)' : `configurada (${source})`}`,
+  );
   if (placeholder) ok = false;
 }
 
-if (values.EXPO_PUBLIC_SUPABASE_URL && !values.EXPO_PUBLIC_SUPABASE_URL.includes('SEU-PROJETO')) {
+if (effective.EXPO_PUBLIC_SUPABASE_URL) {
   try {
-    const url = new URL(values.EXPO_PUBLIC_SUPABASE_URL);
+    const url = new URL(effective.EXPO_PUBLIC_SUPABASE_URL);
     if (url.protocol !== 'https:' && url.hostname !== 'localhost') {
       console.log('EXPO_PUBLIC_SUPABASE_URL: use HTTPS fora de localhost.');
       ok = false;
@@ -31,4 +50,8 @@ if (values.EXPO_PUBLIC_SUPABASE_URL && !values.EXPO_PUBLIC_SUPABASE_URL.includes
   }
 }
 
-console.log(ok ? 'Supabase configurado para o app.' : 'App continuará em modo mock até configurar o .env.');
+console.log(
+  ok
+    ? 'Supabase configurado para o app.'
+    : 'App continuará em modo mock até configurar o .env ou o app config público.',
+);

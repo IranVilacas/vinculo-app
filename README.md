@@ -1,8 +1,8 @@
 # Vínculo — MVP de relacionamento sério
 
-MVP funcional em **React Native + Expo + TypeScript** para validar um aplicativo de relacionamento sério para adultos, com descoberta por cartões, compatibilidade, match, chat, Premium demonstrativo, segurança e integração preparada com **Supabase**.
+MVP funcional em **React Native + Expo + TypeScript** para validar um aplicativo de relacionamento sério para adultos, com descoberta por cartões, compatibilidade, match, chat, Premium demonstrativo, segurança e integração com **Supabase**.
 
-> Sem variáveis do Supabase, o projeto roda em modo mock com perfis fictícios. Nenhuma chave real está neste repositório. A camada de serviços já sabe usar Supabase Auth, Postgres, RPCs e Realtime quando o `.env` local é configurado; a migração completa das telas para fluxo assíncrono deve ser testada antes de usuários reais.
+> O app está conectado ao projeto Supabase `wufpksaljmlornrnigqo` por URL + publishable key pública em `expo.extra` no `app.json`; o `.env` local ignorado tem prioridade quando presente. Publishable key não é segredo administrativo: a proteção vem de Auth, RLS e RPCs. Nunca coloque `service_role`, secret key, senha do banco ou JWT secret no app/repositório.
 
 ## Funcionalidades
 
@@ -21,9 +21,9 @@ MVP funcional em **React Native + Expo + TypeScript** para validar um aplicativo
   - mudança de cidade, estado, país e busca mundial de descoberta
 - Localização atual com permissão do Expo Location e exibição aproximada.
 - Denúncia, bloqueio e central de segurança.
-- Fallback mock automático quando `EXPO_PUBLIC_SUPABASE_URL` ou `EXPO_PUBLIC_SUPABASE_ANON_KEY` estão ausentes/inválidas.
+- Fallback mock apenas se nem o `.env` nem o app config público tiverem URL/chave pública válidas.
 
-## Como rodar em modo mock
+## Como rodar
 
 Pré-requisitos: Node.js LTS e aplicativo Expo Go no celular, ou emulador Android/iOS.
 
@@ -33,7 +33,7 @@ npm run check:env
 npm start
 ```
 
-Sem `.env`, o `check:env` informa modo mock e o app usa perfis fictícios.
+Sem `.env`, o app usa a configuração pública do `app.json`. Para apontar para outro projeto, copie `.env.example` para `.env` e preencha as variáveis locais.
 
 Depois, escaneie o QR Code com o Expo Go ou use:
 
@@ -54,7 +54,7 @@ npm run export:web
 
 Para Expo Go, tunnel, APK/AAB/IPA com EAS Build e limitações das lojas, veja [`docs/como-rodar-android-ios.md`](docs/como-rodar-android-ios.md).
 
-Validado em 14/12/2026 com dependências instaladas: `npm run typecheck` limpo, 9 testes passando, `npm run check:env` confirmando modo mock sem `.env` e bundle Android gerado com `npx expo export --platform android`. Ainda falta abrir no Expo Go/aparelho e testar com um projeto Supabase real.
+Em 15/12/2026, o projeto Supabase foi verificado pela API pública: Auth por e-mail habilitado, telefone/SMS desabilitado e tabelas presentes com acesso anônimo negado. Ainda falta testar o fluxo completo com usuários adultos de teste após reexecutar o `schema.sql` corrigido.
 
 ## Conectar o Supabase
 
@@ -121,9 +121,9 @@ tests/supabase-config.test.ts   testes de configuração/fallback
 
 ## Próximos passos
 
-1. Criar projeto Supabase de desenvolvimento e executar o schema.
-2. Testar Auth, descoberta, match, chat, bloqueio e denúncia com dois usuários adultos de teste e um terceiro usuário sem acesso.
-3. Migrar as telas do estado local para os serviços assíncronos, com loading, erro e sessão persistida.
+1. Reexecutar o `supabase/schema.sql` corrigido no SQL Editor para alinhar as RPCs esperadas pelo app.
+2. Configurar template de e-mail com `{{ .Token }}`, redirect `vinculo://auth/callback` e, se telefone for usado, provedor SMS.
+3. Testar Auth, descoberta, match, chat, bloqueio e denúncia com dois usuários adultos de teste e um terceiro usuário sem acesso.
 4. Implementar verificação adulta real, moderação, fotos em bucket privado e exclusão de conta.
 5. Implementar assinatura oficial da Play Store/App Store com validação no servidor.
 6. Publicar política de privacidade, termos, suporte e canais de apelação.
@@ -131,15 +131,16 @@ tests/supabase-config.test.ts   testes de configuração/fallback
 
 ## Limitações atuais
 
-- Nenhum projeto Supabase real foi conectado neste código e nenhuma chave foi incluída.
-- A interface ainda demonstra parte do fluxo com estado local; os serviços reais estão preparados para a migração das telas.
+- O banco conectado ainda precisa do `schema.sql` corrigido reexecutado: a API pública mostrou RPCs com nomes diferentes dos esperados (`discover_profiles`/`mark_match_messages_read`) e ausência de `get_discovery_profiles`/`record_swipe`.
+- Auth por e-mail está habilitado; telefone/SMS está desabilitado no projeto. O código OTP por e-mail só aparece se o template incluir `{{ .Token }}`; sem isso, o fluxo utilizável é o link mágico.
+- A descoberta real exige `is_adult_verified = true`; contas novas ficam aguardando verificação adulta.
 - Fotos, verificação adulta real, moderação operacional e pagamento real ainda não foram implementados.
 - Distâncias dos perfis fictícios são valores de demonstração.
 - Preços são conceitos definidos para o protótipo e devem ser revisados antes de cobrança.
 
 ## Preparação para Google Play e App Store
 
-O projeto está configurado para builds de loja Android/iOS, mas **ainda não está pronto para publicação pública**: perfis são fictícios/mock, Supabase não está conectado e Premium é demonstrativo.
+O projeto está configurado para builds de loja Android/iOS, mas **ainda não está pronto para publicação pública**: verificação adulta, moderação, pagamentos reais e alinhamento final do schema ainda estão pendentes.
 
 Checklist, ficha pt-BR, privacidade/termos em rascunho, formulários de segurança/idade, screenshots, contas e bloqueios estão em [`docs/lojas/README.md`](docs/lojas/README.md).
 

@@ -36,6 +36,33 @@ export function parseSupabaseConfig(
   }
 }
 
+export interface PublicSupabaseExtra {
+  supabaseUrl?: unknown;
+  supabasePublishableKey?: unknown;
+}
+
+/**
+ * Variáveis EXPO_PUBLIC_* têm prioridade para desenvolvimento e pipelines.
+ * O fallback vem de expo.extra no app.json e contém somente a URL e a
+ * publishable key, que são públicas por desenho e protegidas por RLS.
+ * Nunca coloque service_role/secret key nesse fallback.
+ */
+export function resolveSupabaseConfig(
+  rawUrl: string | undefined,
+  rawAnonKey: string | undefined,
+  extra: PublicSupabaseExtra | null | undefined,
+): SupabaseConfig | null {
+  return (
+    parseSupabaseConfig(rawUrl, rawAnonKey) ??
+    parseSupabaseConfig(
+      typeof extra?.supabaseUrl === 'string' ? extra.supabaseUrl : undefined,
+      typeof extra?.supabasePublishableKey === 'string'
+        ? extra.supabasePublishableKey
+        : undefined,
+    )
+  );
+}
+
 export function missingSupabaseVariables(
   rawUrl: string | undefined,
   rawAnonKey: string | undefined,

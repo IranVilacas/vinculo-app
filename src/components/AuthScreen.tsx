@@ -141,7 +141,7 @@ export function AuthScreen({ theme, initialName, initialAge, onAuthenticated }: 
         result.source === 'mock'
           ? 'Modo demonstração: nenhum e-mail ou SMS real foi enviado.'
           : method === 'email'
-            ? `Enviamos um código de ${AUTH_CODE_LENGTH} dígitos e um link de confirmação para ${result.identifier.masked}.`
+            ? `Enviamos a confirmação para ${result.identifier.masked}. Digite o código de ${AUTH_CODE_LENGTH} dígitos se ele aparecer no e-mail, ou toque no link de confirmação.`
             : `Enviamos um código de ${AUTH_CODE_LENGTH} dígitos por SMS para ${result.identifier.masked}.`,
       );
     } catch (requestError) {
@@ -311,7 +311,7 @@ export function AuthScreen({ theme, initialName, initialAge, onAuthenticated }: 
                 />
                 <Text style={styles.helper}>
                   {method === 'email'
-                    ? 'Você receberá um código e um link de confirmação. Sem senha para lembrar.'
+                    ? 'Você receberá uma confirmação por e-mail. Se o modelo estiver configurado, ela traz código e link; sem o código no modelo, use o link.'
                     : 'Você receberá um código por SMS. Para outro país, use + e o código do país.'}
                 </Text>
 

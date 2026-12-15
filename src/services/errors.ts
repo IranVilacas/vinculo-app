@@ -10,6 +10,43 @@ export class ServiceError extends Error {
 
 const PORTUGUESE_ERROR_MESSAGES: Array<{ pattern: RegExp; message: string; code: string }> = [
   {
+    pattern: /profile_not_ready/i,
+    message:
+      'Seu perfil ainda precisa ser concluído e passar pela verificação adulta antes da descoberta.',
+    code: 'profile_not_ready',
+  },
+  {
+    pattern: /profile_not_available/i,
+    message: 'Este perfil não está disponível no momento.',
+    code: 'profile_not_available',
+  },
+  {
+    pattern: /profile_blocked/i,
+    message: 'Este perfil está bloqueado.',
+    code: 'profile_blocked',
+  },
+  {
+    pattern: /premium_required/i,
+    message: 'A busca em outra cidade, estado ou país é um recurso Premium.',
+    code: 'premium_required',
+  },
+  {
+    pattern: /daily_like_limit/i,
+    message: 'Você atingiu o limite gratuito de 30 curtidas hoje.',
+    code: 'daily_like_limit',
+  },
+  {
+    pattern: /auth_required/i,
+    message: 'Sua sessão expirou. Entre novamente para continuar.',
+    code: 'auth_required',
+  },
+  {
+    pattern: /could not find the function|pgrst202/i,
+    message:
+      'O banco ainda não tem todas as funções do Vínculo. Execute o schema.sql atualizado no SQL Editor do Supabase.',
+    code: 'schema_outdated',
+  },
+  {
     pattern: /invalid login credentials|invalid credentials/i,
     message: 'E-mail/telefone ou senha incorretos. Confira os dados e tente novamente.',
     code: 'invalid_credentials',

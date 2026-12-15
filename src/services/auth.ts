@@ -22,6 +22,8 @@ export interface AuthUserSummary {
   phone: string | null;
   emailConfirmed: boolean;
   phoneConfirmed: boolean;
+  displayName?: string;
+  age?: number;
 }
 
 export interface AuthResult {
@@ -73,12 +75,18 @@ export function parseIdentifier(method: AuthMethod, input: string): AuthIdentifi
 }
 
 function summarizeUser(user: User): AuthUserSummary {
+  const metadata = user.user_metadata ?? {};
+  const displayName =
+    typeof metadata.display_name === 'string' ? metadata.display_name.trim() : '';
+  const age = Number(metadata.age);
   return {
     id: user.id,
     email: user.email ?? null,
     phone: user.phone ? `+${user.phone.replace(/\D/g, '')}` : null,
     emailConfirmed: Boolean(user.email_confirmed_at),
     phoneConfirmed: Boolean(user.phone_confirmed_at),
+    ...(displayName ? { displayName } : {}),
+    ...(Number.isInteger(age) && age >= 18 && age <= 120 ? { age } : {}),
   };
 }
 

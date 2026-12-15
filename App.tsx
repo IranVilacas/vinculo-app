@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Location from 'expo-location';
 import { StatusBar } from 'expo-status-bar';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -59,7 +59,37 @@ import {
   type AuthResult,
   type AuthUserSummary,
 } from './src/services/auth';
+import { listDiscoveryProfiles } from './src/services/discovery';
+import { listMatches } from './src/services/matches';
+import {
+  listMessages,
+  markMessagesRead,
+  sendMessage as sendMessageService,
+  subscribeToMessages,
+} from './src/services/messages';
+import {
+  getOwnPreferences,
+  getOwnProfile,
+  saveOwnPreferences,
+  upsertOwnProfile,
+} from './src/services/profiles';
+import { blockProfile, listBlockedProfileIds, reportProfile } from './src/services/safety';
+import { getOwnSubscription } from './src/services/subscriptions';
+import { listOwnSwipes, recordSwipe } from './src/services/swipes';
 import { getAppTheme, type AppTheme } from './src/theme';
+
+const backendMode = getBackendMode();
+const isSupabaseMode = backendMode === 'supabase';
+
+function birthDateForAge(age: number): string {
+  const today = new Date();
+  const birth = new Date(Date.UTC(today.getUTCFullYear() - age, today.getUTCMonth(), today.getUTCDate()));
+  return birth.toISOString().slice(0, 10);
+}
+
+function errorText(error: unknown, fallback: string): string {
+  return error instanceof Error && error.message ? error.message : fallback;
+}
 
 type Tab = 'discover' | 'explore' | 'likes' | 'chat' | 'profile' | 'safety' | 'settings';
 type DiscoverMode = 'for-you' | 'nearby' | 'premium';
@@ -95,6 +125,17 @@ export default function App() {
   const [pendingPremiumTier, setPendingPremiumTier] = useState<PremiumTier>('plus');
   const [exploreCategoryId, setExploreCategoryId] = useState<string | null>(null);
   const [themeLoaded, setThemeLoaded] = useState(false);
+  const [discoveryProfiles, setDiscoveryProfiles] = useState<Profile[]>([]);
+  const [matchProfiles, setMatchProfiles] = useState<Record<string, Profile>>({});
+  const [backendLoading, setBackendLoading] = useState(false);
+  const [backendLoaded, setBackendLoaded] = useState(false);
+  const [backendError, setBackendError] = useState<string | null>(null);
+  const [discoveryLocation, setDiscoveryLocation] = useState<CurrentUser['location'] | null>(null);
+  const [remoteRemainingLikes, setRemoteRemainingLikes] = useState<number | null>(null);
+  const [lastMatchId, setLastMatchId] = useState<string | null>(null);
+  const [actionBusy, setActionBusy] = useState(false);
+  const backendLoadUserRef = useRef<string | null>(null);
+  const preferencesSaveReadyRef = useRef(false);
   const appTheme = getAppTheme(settings.darkMode);
   const styles = useMemo(() => createStyles(appTheme), [settings.darkMode]);
 
@@ -118,15 +159,18 @@ export default function App() {
     [preferences, premium, settings],
   );
   const baseDeck = useMemo(
-    () => filterProfiles(mockProfiles, effectivePreferences, seen, blocked),
-    [effectivePreferences, seen, blocked],
+    () =>
+      isSupabaseMode
+        ? discoveryProfiles.filter((profile) => !seen.has(profile.id) && !blocked.has(profile.id))
+        : filterProfiles(mockProfiles, effectivePreferences, seen, blocked),
+    [blocked, discoveryProfiles, effectivePreferences, seen],
   );
   const deck = useMemo(
     () => baseDeck.filter((profile) => matchesExploreCategory(profile, exploreCategoryId)),
     [baseDeck, exploreCategoryId],
   );
   const currentProfile = deck[0];
-  const likesLeft = remainingLikes(swipes, subscription);
+  const likesLeft = remoteRemainingLikes ?? remainingLikes(swipes, subscription);
 
   useEffect(() => {
     let active = true;
@@ -150,6 +194,106 @@ export default function App() {
     AsyncStorage.setItem('vinculo.theme.darkMode.v1', String(settings.darkMode)).catch(() => undefined);
   }, [settings.darkMode, themeLoaded]);
 
+  async function refreshMatchesAndMessages() {
+    const matchRows = await listMatches();
+    setMatches(matchRows.map((item) => item.match));
+    setMatchProfiles((previous) => {
+      const next = { ...previous };
+      for (const item of matchRows) next[item.profile.id] = item.profile;
+      return next;
+    });
+    const messageGroups = await Promise.all(
+      matchRows.map((item) => listMessages(item.match.id).catch(() => [])),
+    );
+    setMessages(messageGroups.flat());
+    return matchRows;
+  }
+
+  async function refreshDiscovery(
+    nextPreferences: Preferences = preferences,
+    nextLocation: CurrentUser['location'] | null = discoveryLocation,
+  ) {
+    const profiles = await listDiscoveryProfiles({
+      preferences: nextPreferences,
+      discoveryLocation: nextLocation ?? undefined,
+      limit: 50,
+    });
+    setDiscoveryProfiles(profiles);
+    return profiles;
+  }
+
+  async function loadSupabaseData(
+    result: AuthResult,
+    signupProfile?: { name: string; age: number },
+    force = false,
+  ) {
+    if (!isSupabaseMode) return;
+    if (!force && backendLoadUserRef.current === result.user.id) return;
+    backendLoadUserRef.current = result.user.id;
+    setBackendLoading(true);
+    setBackendError(null);
+    try {
+      let ownProfile = await getOwnProfile();
+      const profileName = signupProfile?.name ?? result.user.displayName;
+      const profileAge = signupProfile?.age ?? result.user.age;
+      if (!ownProfile && profileName && profileAge) {
+        ownProfile = await upsertOwnProfile({
+          displayName: profileName,
+          birthDate: birthDateForAge(profileAge),
+          bio: user.bio,
+          intention: user.intention,
+          interests: user.interests,
+          location: user.location,
+        });
+      }
+      if (ownProfile) setUser(ownProfile);
+      else {
+        setUser((previous) => ({ ...previous, id: result.user.id }));
+        setBackendError(
+          'Complete seu perfil para continuar. A descoberta só abre após a verificação adulta.',
+        );
+      }
+
+      const [ownPreferences, ownSubscription, ownSwipes, blockedIds] = await Promise.all([
+        getOwnPreferences().catch(() => preferences),
+        getOwnSubscription().catch(() => subscription),
+        listOwnSwipes().catch(() => []),
+        listBlockedProfileIds().catch(() => []),
+      ]);
+      setPreferences(ownPreferences);
+      setSubscription(ownSubscription);
+      setSwipes(ownSwipes);
+      setReportsBlocks(
+        blockedIds.map((profileId) => ({
+          id: `block-${profileId}`,
+          profileId,
+          kind: 'block' as const,
+          reason: 'Bloqueio solicitado pelo usuário',
+          createdAt: new Date().toISOString(),
+        })),
+      );
+      await refreshMatchesAndMessages().catch(() => undefined);
+
+      if (ownProfile?.adultVerified) {
+        await refreshDiscovery(ownPreferences, discoveryLocation);
+      } else {
+        setDiscoveryProfiles([]);
+        if (ownProfile) {
+          setBackendError(
+            'Perfil criado no Supabase. A descoberta e os swipes abrem após a verificação adulta; no teste, um administrador precisa marcar is_adult_verified.',
+          );
+        }
+      }
+      setBackendLoaded(true);
+      preferencesSaveReadyRef.current = true;
+    } catch (error) {
+      backendLoadUserRef.current = null;
+      setBackendError(errorText(error, 'Não foi possível carregar seus dados do Supabase.'));
+    } finally {
+      setBackendLoading(false);
+    }
+  }
+
   function applyAuthenticated(result: AuthResult, profile?: { name: string; age: number }) {
     setAuthUser(result.user);
     setAuthenticated(true);
@@ -160,6 +304,9 @@ export default function App() {
       emailVerified: result.user.emailConfirmed,
       phoneVerified: result.user.phoneConfirmed,
     }));
+    if (result.source === 'supabase') {
+      void loadSupabaseData(result, profile);
+    }
     if (result.source === 'mock') {
       const method = result.method ?? (result.user.phone ? 'phone' : 'email');
       const value = method === 'phone' ? result.user.phone : result.user.email;
@@ -263,39 +410,143 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  useEffect(() => {
+    if (!isSupabaseMode || !authenticated || !backendLoaded || !preferencesSaveReadyRef.current) {
+      return undefined;
+    }
+    const timer = setTimeout(() => {
+      void saveOwnPreferences(preferences, discoveryLocation ?? undefined).catch(() => undefined);
+      if (user.adultVerified) {
+        void refreshDiscovery(preferences, discoveryLocation).catch((error: unknown) => {
+          setBackendError(errorText(error, 'Não foi possível atualizar a descoberta.'));
+        });
+      }
+    }, 600);
+    return () => clearTimeout(timer);
+    // refreshDiscovery usa os valores passados explicitamente.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [authenticated, backendLoaded, discoveryLocation, preferences, user.adultVerified]);
+
+  useEffect(() => {
+    if (!isSupabaseMode || !authenticated || !activeMatchId) return undefined;
+    let active = true;
+    void listMessages(activeMatchId)
+      .then((rows) => {
+        if (!active) return;
+        setMessages((previous) => [
+          ...previous.filter((message) => message.matchId !== activeMatchId),
+          ...rows,
+        ]);
+      })
+      .catch(() => undefined);
+    void markMessagesRead(activeMatchId)
+      .then(() => {
+        if (active) {
+          setMatches((previous) =>
+            previous.map((match) => (match.id === activeMatchId ? { ...match, unread: 0 } : match)),
+          );
+        }
+      })
+      .catch(() => undefined);
+    const unsubscribe = subscribeToMessages(activeMatchId, (message) => {
+      setMessages((previous) =>
+        previous.some((item) => item.id === message.id) ? previous : [...previous, message],
+      );
+    });
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, [activeMatchId, authenticated]);
+
   function openPremium(tier: PremiumTier = settings.premiumTier) {
     setPendingPremiumTier(tier);
     setSettings((previous) => ({ ...previous, premiumTier: tier }));
     setPremiumVisible(true);
   }
 
-  function handleSwipe(action: SwipeAction, profile: Profile | undefined = currentProfile) {
-    if (!profile) return;
-    const currentProfile = profile;
-    if (action !== 'pass' && !canLike(swipes, subscription)) {
+  async function handleSwipe(
+    action: SwipeAction,
+    profile: Profile | undefined = currentProfile,
+  ): Promise<boolean> {
+    if (!profile || actionBusy) return false;
+    const targetProfile = profile;
+    if (action !== 'pass' && likesLeft <= 0) {
       openPremium();
-      return;
+      return false;
+    }
+
+    if (isSupabaseMode) {
+      setActionBusy(true);
+      try {
+        const result = await recordSwipe(targetProfile.id, action, targetProfile);
+        setRemoteRemainingLikes(
+          Number.isFinite(result.remainingLikes) ? result.remainingLikes : null,
+        );
+        setSwipes((previous) =>
+          previous.some((swipe) => swipe.toProfileId === targetProfile.id)
+            ? previous
+            : [
+                ...previous,
+                {
+                  id: `${Date.now()}-${targetProfile.id}`,
+                  fromUserId: user.id,
+                  toProfileId: targetProfile.id,
+                  action,
+                  createdAt: new Date().toISOString(),
+                },
+              ],
+        );
+        setDiscoveryProfiles((previous) => previous.filter((item) => item.id !== targetProfile.id));
+        setDetailProfile((previous) => (previous?.id === targetProfile.id ? null : previous));
+        if (result.matched && result.matchId) {
+          setLastMatchId(result.matchId);
+          setMatchProfiles((previous) => ({ ...previous, [targetProfile.id]: targetProfile }));
+          await refreshMatchesAndMessages().catch(() => undefined);
+          setMatchProfile(targetProfile);
+        }
+        return result.matched;
+      } catch (error) {
+        const message = errorText(error, 'Não foi possível registrar sua escolha.');
+        if (/limite gratuito/i.test(message)) openPremium();
+        else Alert.alert('Não foi possível continuar', message);
+        return false;
+      } finally {
+        setActionBusy(false);
+      }
     }
 
     const swipe: Swipe = {
-      id: `${Date.now()}-${currentProfile.id}`,
+      id: `${Date.now()}-${targetProfile.id}`,
       fromUserId: user.id,
-      toProfileId: currentProfile.id,
+      toProfileId: targetProfile.id,
       action,
       createdAt: new Date().toISOString(),
     };
     setSwipes((previous) => [...previous, swipe]);
 
-    if (shouldMatch(action, currentProfile) && !matches.some((match) => match.profileId === currentProfile.id)) {
-      const match = createMatch(currentProfile);
+    const matched =
+      shouldMatch(action, targetProfile) &&
+      !matches.some((match) => match.profileId === targetProfile.id);
+    if (matched) {
+      const match = createMatch(targetProfile);
+      setLastMatchId(match.id);
       setMatches((previous) => [match, ...previous]);
-      setMessages((previous) => [...previous, ...openingMessages(match.id, currentProfile.name)]);
-      setMatchProfile(currentProfile);
+      setMessages((previous) => [...previous, ...openingMessages(match.id, targetProfile.name)]);
+      setMatchProfile(targetProfile);
     }
-    setDetailProfile((previous) => (previous?.id === currentProfile.id ? null : previous));
+    setDetailProfile((previous) => (previous?.id === targetProfile.id ? null : previous));
+    return matched;
   }
 
   function undoLastSwipe() {
+    if (isSupabaseMode) {
+      Alert.alert(
+        'Desfazer indisponível',
+        'Swipes reais ficam registrados no servidor e não podem ser desfeitos nesta versão.',
+      );
+      return;
+    }
     const last = swipes[swipes.length - 1];
     if (!last) {
       Alert.alert('Nada para desfazer', 'Arraste ou use os botões para avaliar o primeiro perfil.');
@@ -306,22 +557,22 @@ export default function App() {
     setMessages((previous) => previous.filter((message) => message.matchId !== `match-${last.toProfileId}`));
   }
 
-  function messageCurrentProfile(profile: Profile | undefined = currentProfile) {
+  async function messageCurrentProfile(profile: Profile | undefined = currentProfile) {
     if (!profile) return;
-    const currentProfile = profile;
-    const existing = matches.find((match) => match.profileId === currentProfile.id);
+    const targetProfile = profile;
+    const existing = matches.find((match) => match.profileId === targetProfile.id);
     if (existing) {
       setDetailProfile(null);
       setActiveMatchId(existing.id);
       setTab('chat');
       return;
     }
-    if (!canLike(swipes, subscription)) {
+    if (likesLeft <= 0) {
       openPremium();
       return;
     }
-    handleSwipe('super', currentProfile);
-    if (!currentProfile.likesYou) {
+    const matched = await handleSwipe('super', targetProfile);
+    if (!matched) {
       Alert.alert('Mensagem após o match', 'Enviamos um Super Curtir. A conversa abre quando houver match mútuo.');
     }
   }
@@ -342,6 +593,14 @@ export default function App() {
   }
 
   function subscribe(plan: Exclude<PlanId, 'free'>) {
+    if (isSupabaseMode) {
+      setPremiumVisible(false);
+      Alert.alert(
+        'Premium ainda não disponível para compra',
+        'Com o Supabase conectado, o Premium só é ativado após compra na loja oficial e validação do recibo no servidor.',
+      );
+      return;
+    }
     const tier = pendingPremiumTier ?? tierForPlan(plan);
     setSubscription({ plan, tier, active: true, startedAt: new Date().toISOString(), simulated: true });
     setSettings((previous) => ({ ...previous, premiumTier: tier }));
@@ -352,8 +611,20 @@ export default function App() {
   function signOut() {
     void signOutAuth().catch(() => undefined);
     AsyncStorage.removeItem('vinculo.auth.mock.v1').catch(() => undefined);
+    backendLoadUserRef.current = null;
+    preferencesSaveReadyRef.current = false;
     setAuthenticated(false);
     setAuthUser(null);
+    setBackendLoaded(false);
+    setBackendError(null);
+    setDiscoveryProfiles([]);
+    setMatchProfiles({});
+    setMatches([]);
+    setMessages([]);
+    setSwipes([]);
+    setReportsBlocks([]);
+    setRemoteRemainingLikes(null);
+    setDiscoveryLocation(null);
     setSettings((previous) => ({ ...previous, emailVerified: false, phoneVerified: false }));
     setTab('discover');
     setDetailProfile(null);
@@ -361,6 +632,13 @@ export default function App() {
   }
 
   function deleteAccount() {
+    if (isSupabaseMode) {
+      Alert.alert(
+        'Exclusão ainda não automatizada',
+        'A exclusão real da conta precisa de uma função de servidor e confirmação de identidade. Por segurança, ela não foi simulada com o Supabase conectado.',
+      );
+      return;
+    }
     setUser(currentUserMock);
     setPreferences({ minAge: 24, maxAge: 40, maxDistanceKm: 20000, intention: 'todas', interest: '' });
     setSettings(defaultSettings);
@@ -376,6 +654,48 @@ export default function App() {
     signOut();
   }
 
+  async function saveProfile(nextUser: CurrentUser = user, showAlert = true) {
+    if (!isSupabaseMode) {
+      if (showAlert) Alert.alert('Perfil salvo localmente', 'Modo demonstração: nenhum dado foi enviado.');
+      return;
+    }
+    if (actionBusy) return;
+    setActionBusy(true);
+    try {
+      const saved = await upsertOwnProfile({
+        displayName: nextUser.name,
+        birthDate: nextUser.birthDate ?? birthDateForAge(nextUser.age),
+        bio: nextUser.bio,
+        occupation: nextUser.occupation,
+        intention: nextUser.intention,
+        interests: nextUser.interests,
+        values: nextUser.values,
+        prompts: nextUser.prompts,
+        location: nextUser.location,
+        latitudeApprox:
+          typeof nextUser.location.latitude === 'number'
+            ? Math.round(nextUser.location.latitude * 100) / 100
+            : null,
+        longitudeApprox:
+          typeof nextUser.location.longitude === 'number'
+            ? Math.round(nextUser.location.longitude * 100) / 100
+            : null,
+      });
+      setUser(saved);
+      setBackendError(
+        saved.adultVerified
+          ? null
+          : 'Perfil salvo no Supabase. A descoberta abre após a verificação adulta.',
+      );
+      if (saved.adultVerified) await refreshDiscovery(preferences, discoveryLocation);
+      if (showAlert) Alert.alert('Perfil salvo', 'Suas informações foram salvas no Supabase.');
+    } catch (error) {
+      Alert.alert('Não foi possível salvar', errorText(error, 'Tente novamente.'));
+    } finally {
+      setActionBusy(false);
+    }
+  }
+
   async function useCurrentLocation() {
     const permission = await Location.requestForegroundPermissionsAsync();
     if (permission.status !== 'granted') {
@@ -389,8 +709,18 @@ export default function App() {
     const city = place?.city ?? place?.subregion ?? 'Sua região';
     const state = place?.region ?? '';
     const country = place?.country ?? '';
-    setUser((previous) => ({ ...previous, location: { city, state, country } }));
+    const location = {
+      city,
+      state,
+      country,
+      latitude: Math.round(position.coords.latitude * 100) / 100,
+      longitude: Math.round(position.coords.longitude * 100) / 100,
+    };
+    const nextUser = { ...user, location };
+    setUser(nextUser);
+    setDiscoveryLocation(null);
     setLocationStatus(`Perto de ${city}${state ? `, ${state}` : ''}${country ? `, ${country}` : ''} · localização aproximada`);
+    if (isSupabaseMode) await saveProfile(nextUser, false);
   }
 
   function applyWorldLocation(queryOverride?: string) {
@@ -400,27 +730,71 @@ export default function App() {
     }
     const query = (queryOverride ?? locationSearch).trim();
     if (!query) return;
-    const found = mockProfiles.find((profile) =>
+    const found = (isSupabaseMode ? discoveryProfiles : mockProfiles).find((profile) =>
       [profile.location.city, profile.location.state, profile.location.country]
         .join(' ')
         .toLowerCase()
         .includes(query.toLowerCase()),
     );
-    const location = found?.location ?? { city: query, state: '', country: 'Mundo' };
-    setUser((previous) => ({ ...previous, location }));
+    const location = found?.location ?? { city: query, state: '', country: '' };
+    setDiscoveryLocation(location);
     setSettings((previous) => ({ ...previous, passportMode: true }));
-    setLocationStatus(`Descoberta em ${location.city}${location.state ? `, ${location.state}` : ''}, ${location.country}`);
-    Alert.alert('Localização atualizada', 'No produto real, o mapa e os perfis viriam do backend com consentimento e privacidade.');
+    setLocationStatus(
+      `Descoberta em ${location.city}${location.state ? `, ${location.state}` : ''}${location.country ? `, ${location.country}` : ''}`,
+    );
+    Alert.alert('Localização atualizada', 'A descoberta Premium será atualizada pelo servidor.');
   }
 
-  function reportOrBlock(kind: 'report' | 'block', profile: Profile | undefined = currentProfile) {
-    if (!profile) return;
-    const currentProfile = profile;
+  async function reportOrBlock(kind: 'report' | 'block', profile: Profile | undefined = currentProfile) {
+    if (!profile || actionBusy) return;
+    const targetProfile = profile;
+    if (isSupabaseMode) {
+      setActionBusy(true);
+      try {
+        if (kind === 'block') {
+          await blockProfile(targetProfile.id);
+          setReportsBlocks((previous) => [
+            ...previous.filter((item) => !(item.kind === 'block' && item.profileId === targetProfile.id)),
+            {
+              id: `block-${targetProfile.id}`,
+              profileId: targetProfile.id,
+              kind,
+              reason: 'Bloqueio solicitado pelo usuário',
+              createdAt: new Date().toISOString(),
+            },
+          ]);
+          setDiscoveryProfiles((previous) => previous.filter((item) => item.id !== targetProfile.id));
+          await refreshMatchesAndMessages().catch(() => undefined);
+        } else {
+          const report = await reportProfile(
+            targetProfile.id,
+            'Denúncia enviada pelo aplicativo',
+            'Revisar perfil e conversa conforme a política de segurança.',
+          );
+          setReportsBlocks((previous) => [...previous, report]);
+        }
+        Alert.alert(
+          kind === 'block' ? 'Perfil bloqueado' : 'Denúncia registrada',
+          kind === 'block'
+            ? 'O perfil foi bloqueado e não aparecerá novamente.'
+            : 'A denúncia foi registrada para moderação.',
+        );
+        if (kind === 'block') {
+          setDetailProfile((previous) => (previous?.id === targetProfile.id ? null : previous));
+        }
+      } catch (error) {
+        Alert.alert('Não foi possível concluir', errorText(error, 'Tente novamente.'));
+      } finally {
+        setActionBusy(false);
+      }
+      return;
+    }
+
     setReportsBlocks((previous) => [
       ...previous,
       {
         id: `${Date.now()}-${kind}`,
-        profileId: currentProfile.id,
+        profileId: targetProfile.id,
         kind,
         reason: kind === 'block' ? 'Bloqueio solicitado pelo usuário' : 'Denúncia simulada para moderação',
         createdAt: new Date().toISOString(),
@@ -428,16 +802,32 @@ export default function App() {
     ]);
     Alert.alert(
       kind === 'block' ? 'Perfil bloqueado' : 'Denúncia registrada',
-      'Ação simulada localmente. Em produção, isso iria para moderação humana e auditoria.',
+      'Ação simulada localmente no modo demonstração.',
     );
     if (kind === 'block') {
-      setDetailProfile((previous) => (previous?.id === currentProfile.id ? null : previous));
+      setDetailProfile((previous) => (previous?.id === targetProfile.id ? null : previous));
     }
   }
 
-  function sendMessage() {
-    if (!activeMatchId || !draft.trim()) return;
+  async function sendMessage() {
+    if (!activeMatchId || !draft.trim() || actionBusy) return;
     const text = draft.trim();
+    if (isSupabaseMode) {
+      setActionBusy(true);
+      try {
+        const message = await sendMessageService(activeMatchId, text);
+        setDraft('');
+        setMessages((previous) =>
+          previous.some((item) => item.id === message.id) ? previous : [...previous, message],
+        );
+      } catch (error) {
+        Alert.alert('Mensagem não enviada', errorText(error, 'Tente novamente.'));
+      } finally {
+        setActionBusy(false);
+      }
+      return;
+    }
+
     setDraft('');
     setMessages((previous) => [
       ...previous,
@@ -491,6 +881,7 @@ export default function App() {
         <View style={styles.flex}>
           <Text style={styles.sectionTitle}>Filtros e localização</Text>
           <Text style={styles.muted}>{locationStatus}</Text>
+          {backendError ? <Text style={styles.muted}>{backendError}</Text> : null}
         </View>
         <Pressable accessibilityRole="button" accessibilityLabel="Fechar filtros" style={styles.closeButton} onPress={() => setFiltersVisible(false)}>
           <Text style={styles.closeButtonText}>×</Text>
@@ -573,10 +964,43 @@ export default function App() {
             />
           ) : (
             <View style={styles.emptyImmersive}>
-              <Text style={styles.emptyTitle}>Você viu todos os perfis fictícios por agora.</Text>
-              <Text style={styles.emptyText}>Ajuste os filtros ou mude a localização no Premium.</Text>
-              <Pressable style={styles.primaryButton} onPress={() => setSwipes([])}>
-                <Text style={styles.primaryButtonText}>Reiniciar deck de teste</Text>
+              <Text style={styles.emptyTitle}>
+                {backendLoading
+                  ? 'Carregando perfis...'
+                  : isSupabaseMode
+                    ? 'Nenhum perfil disponível agora.'
+                    : 'Você viu todos os perfis fictícios por agora.'}
+              </Text>
+              <Text style={styles.emptyText}>
+                {backendError ??
+                  (isSupabaseMode
+                    ? 'Ajuste os filtros ou volte mais tarde. Perfis reais só aparecem após verificação adulta.'
+                    : 'Ajuste os filtros ou mude a localização no Premium.')}
+              </Text>
+              {backendLoading ? <ActivityIndicator color={appTheme.colors.primary} /> : null}
+              <Pressable
+                style={styles.primaryButton}
+                onPress={() => {
+                  if (isSupabaseMode && authUser) {
+                    void loadSupabaseData(
+                      {
+                        source: 'supabase',
+                        user: authUser,
+                        session: null,
+                        needsEmailConfirmation: false,
+                        needsPhoneConfirmation: false,
+                      },
+                      undefined,
+                      true,
+                    );
+                  } else {
+                    setSwipes([]);
+                  }
+                }}
+              >
+                <Text style={styles.primaryButtonText}>
+                  {isSupabaseMode ? 'Atualizar perfis' : 'Reiniciar deck de teste'}
+                </Text>
               </Pressable>
             </View>
           )}
@@ -721,10 +1145,14 @@ export default function App() {
               <>
                 <Text style={styles.pageTitle}>{tab === 'likes' ? 'Curtidas e matches' : 'Chat'}</Text>
                 {matches.length === 0 ? (
-                  <Text style={styles.muted}>Curta um perfil que também curtiu você para criar um match simulado.</Text>
+                  <Text style={styles.muted}>
+                    {isSupabaseMode
+                      ? 'Quando houver match mútuo, a conversa aparece aqui.'
+                      : 'Curta um perfil que também curtiu você para criar um match simulado.'}
+                  </Text>
                 ) : (
                   matches.map((match) => {
-                    const profile = mockProfiles.find((item) => item.id === match.profileId);
+                    const profile = matchProfiles[match.profileId] ?? mockProfiles.find((item) => item.id === match.profileId);
                     if (!profile) return null;
                     const last = [...messages].reverse().find((message) => message.matchId === match.id);
                     return (
@@ -806,7 +1234,7 @@ export default function App() {
                     style={styles.input}
                     keyboardType="numeric"
                     value={String(user.age)}
-                    onChangeText={(value) => setUser({ ...user, age: Number(value) || 18 })}
+                    onChangeText={(value) => setUser({ ...user, age: Number(value) || 18, birthDate: undefined })}
                   />
                   <Text style={styles.label}>Bio</Text>
                   <TextInput
@@ -824,7 +1252,7 @@ export default function App() {
                     }
                   />
                   <Text style={styles.muted}>{user.location.city}, {user.location.state}, {user.location.country}</Text>
-                  <Pressable style={styles.primaryButton} onPress={() => Alert.alert('Perfil salvo localmente', 'No produto real, salvaria no Supabase com RLS.')}>
+                  <Pressable style={styles.primaryButton} onPress={() => void saveProfile()}>
                     <Text style={styles.primaryButtonText}>Salvar perfil</Text>
                   </Pressable>
                   <View style={styles.themeQuickRow}>
@@ -917,7 +1345,7 @@ export default function App() {
         theme={appTheme}
         onClose={() => setMatchProfile(null)}
         onChat={() => {
-          if (matchProfile) setActiveMatchId(`match-${matchProfile.id}`);
+          if (matchProfile) setActiveMatchId(lastMatchId ?? matches.find((match) => match.profileId === matchProfile.id)?.id ?? null);
           setMatchProfile(null);
           setTab('chat');
         }}

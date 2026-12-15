@@ -1,8 +1,8 @@
 # Configurar o Supabase do Vínculo
 
-Este guia prepara o backend real do MVP sem colocar segredos no código. Sem `.env`, o aplicativo continua em **modo mock** com perfis fictícios. Com URL e anon key válidas, a camada `src/services/` passa a usar Supabase Auth, Postgres, RPCs e Realtime.
+Este guia prepara o backend real do MVP sem colocar segredos no código. O projeto atual usa URL + publishable key pública em `expo.extra` no `app.json`, com `.env` local ignorado tendo prioridade. Sem nenhuma configuração válida, o aplicativo continua em **modo mock**.
 
-> A tela de autenticação já usa e-mail ou telefone com código de confirmação. Sem `.env`, o código é demonstrativo e aparece na própria tela; nenhum e-mail/SMS real é enviado. Com Supabase configurado, o código/link é enviado pelo provedor. A migração completa das demais telas para chamadas assíncronas ainda deve ser testada antes de usuários reais.
+> Estado verificado em 15/12/2026 no projeto `wufpksaljmlornrnigqo`: Auth por e-mail habilitado, telefone/SMS desabilitado, tabelas presentes e acesso anônimo negado. A API pública indicou RPCs divergentes das esperadas pelo app; reexecute o `schema.sql` corrigido antes do teste completo. Sem `{{ .Token }}` no template, o e-mail traz link mágico, mas não o código digitável.
 
 ## 1. Criar o projeto
 
@@ -112,7 +112,7 @@ Nunca pode ir no app:
 
 A anon key não é uma senha de administrador: ela identifica o projeto e permite chamadas como usuário anônimo/autenticado. A segurança real vem de Auth + RLS + RPCs. Mesmo assim, trate o `.env` como arquivo local e não o versione.
 
-Para builds da loja, cadastre as variáveis `EXPO_PUBLIC_*` no serviço de build/EAS Secrets ou no ambiente da pipeline, sem commitar o `.env`. Variáveis `EXPO_PUBLIC_*` são embutidas no bundle e podem ser lidas por quem baixar o app; por isso só valores públicos podem usar esse prefixo.
+Para builds, o fallback público em `expo.extra` já identifica o projeto. Se trocar de ambiente, prefira variáveis `EXPO_PUBLIC_*` no serviço de build/EAS, sem commitar o `.env`. Valores públicos embutidos no bundle podem ser lidos por quem baixar o app; por isso nunca use segredos neles.
 
 ## 5. Instalar dependências e verificar o ambiente
 
@@ -245,7 +245,7 @@ Quando implementar:
 
 ### O app continua em modo mock
 
-Confira se o arquivo se chama exatamente `.env`, está na raiz do projeto, não contém placeholders e reinicie com `npx expo start -c`.
+Confira o `.env` local e o `expo.extra` do `app.json`; reinicie com `npx expo start -c` após alterar qualquer um deles.
 
 ### Erro de RLS ou permissão
 

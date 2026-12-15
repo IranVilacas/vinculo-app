@@ -59,10 +59,15 @@ export interface CurrentUser {
   id: string;
   name: string;
   age: number;
+  birthDate?: string;
   bio: string;
+  occupation?: string;
   intention: Intention;
   interests: string[];
+  values?: string[];
+  prompts?: string[];
   location: LocationPlace;
+  adultVerified?: boolean;
 }
 
 export type PremiumTier = 'plus' | 'gold' | 'platinum';

@@ -24,12 +24,14 @@
       ]
     },
     "extra": {
-      "mockData": true,
+      "mockData": false,
       "prototype": true,
       "storeReleaseReady": false,
       "eas": {
         "projectId": "5d86184a-0bfc-4c3a-8100-084c89adf7be"
-      }
+      },
+      "supabaseUrl": "https://wufpksaljmlornrnigqo.supabase.co",
+      "supabasePublishableKey": "sb_publishable_VdDPyQQv3sbqFRZsGSTxMA_YJSFHVoP"
     },
     "ios": {
       "bundleIdentifier": "br.com.vinculo.app",
@@ -105,6 +107,6 @@
       "favicon": "./assets/icon.png"
     },
     "primaryColor": "#000000",
-    "description": "Aplicativo de relacionamento sério para adultos (18+). MVP em preparação para lojas, atualmente com perfis fictícios e Premium demonstrativo."
+    "description": "Aplicativo de relacionamento sério para adultos (18+). MVP conectado ao Supabase, com Premium demonstrativo e verificação adulta pendente para publicação."
   }
 }

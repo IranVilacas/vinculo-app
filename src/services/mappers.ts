@@ -40,10 +40,21 @@ export function profileRowToCurrentUser(row: ProfileRow): CurrentUser {
     id: row.id,
     name: row.display_name,
     age: ageFromBirthDate(row.birth_date),
+    birthDate: row.birth_date,
     bio: row.bio,
+    occupation: row.occupation,
     intention: row.intention,
     interests: row.interests,
-    location: { city: row.city, state: row.state, country: row.country },
+    values: row.values,
+    prompts: row.prompts,
+    location: {
+      city: row.city,
+      state: row.state,
+      country: row.country,
+      latitude: row.latitude_approx ?? undefined,
+      longitude: row.longitude_approx ?? undefined,
+    },
+    adultVerified: row.is_adult_verified,
   };
 }
 
