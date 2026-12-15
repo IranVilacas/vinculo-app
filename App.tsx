@@ -14,6 +14,7 @@ import {
 import { MatchModal } from './src/components/MatchModal';
 import { PremiumModal } from './src/components/PremiumModal';
 import { ProfileCard } from './src/components/ProfileCard';
+import { ProfileDetails } from './src/components/ProfileDetails';
 import { currentUserMock, mockProfiles, mockReplies, openingMessages } from './src/data/mock';
 import {
   canLike,
@@ -66,6 +67,7 @@ export default function App() {
   const [locationStatus, setLocationStatus] = useState('Localização manual: Rio das Ostras, RJ, Brasil');
   const [discoverMode, setDiscoverMode] = useState<DiscoverMode>('for-you');
   const [filtersVisible, setFiltersVisible] = useState(false);
+  const [detailProfile, setDetailProfile] = useState<Profile | null>(null);
 
   const seen = useMemo(() => new Set(swipes.map((swipe) => swipe.toProfileId)), [swipes]);
   const blocked = useMemo(
@@ -80,8 +82,9 @@ export default function App() {
   const premium = isPremium(subscription);
   const likesLeft = remainingLikes(swipes, subscription);
 
-  function handleSwipe(action: SwipeAction) {
-    if (!currentProfile) return;
+  function handleSwipe(action: SwipeAction, profile: Profile | undefined = currentProfile) {
+    if (!profile) return;
+    const currentProfile = profile;
     if (action !== 'pass' && !canLike(swipes, subscription)) {
       setPremiumVisible(true);
       return;
@@ -102,6 +105,7 @@ export default function App() {
       setMessages((previous) => [...previous, ...openingMessages(match.id, currentProfile.name)]);
       setMatchProfile(currentProfile);
     }
+    setDetailProfile((previous) => (previous?.id === currentProfile.id ? null : previous));
   }
 
   function undoLastSwipe() {
@@ -115,10 +119,12 @@ export default function App() {
     setMessages((previous) => previous.filter((message) => message.matchId !== `match-${last.toProfileId}`));
   }
 
-  function messageCurrentProfile() {
-    if (!currentProfile) return;
+  function messageCurrentProfile(profile: Profile | undefined = currentProfile) {
+    if (!profile) return;
+    const currentProfile = profile;
     const existing = matches.find((match) => match.profileId === currentProfile.id);
     if (existing) {
+      setDetailProfile(null);
       setActiveMatchId(existing.id);
       setTab('chat');
       return;
@@ -127,7 +133,7 @@ export default function App() {
       setPremiumVisible(true);
       return;
     }
-    handleSwipe('super');
+    handleSwipe('super', currentProfile);
     if (!currentProfile.likesYou) {
       Alert.alert('Mensagem após o match', 'Enviamos um Super Curtir. A conversa abre quando houver match mútuo.');
     }
@@ -190,8 +196,9 @@ export default function App() {
     Alert.alert('Localização atualizada', 'No produto real, o mapa e os perfis viriam do backend com consentimento e privacidade.');
   }
 
-  function reportOrBlock(kind: 'report' | 'block') {
-    if (!currentProfile) return;
+  function reportOrBlock(kind: 'report' | 'block', profile: Profile | undefined = currentProfile) {
+    if (!profile) return;
+    const currentProfile = profile;
     setReportsBlocks((previous) => [
       ...previous,
       {
@@ -206,6 +213,9 @@ export default function App() {
       kind === 'block' ? 'Perfil bloqueado' : 'Denúncia registrada',
       'Ação simulada localmente. Em produção, isso iria para moderação humana e auditoria.',
     );
+    if (kind === 'block') {
+      setDetailProfile((previous) => (previous?.id === currentProfile.id ? null : previous));
+    }
   }
 
   function sendMessage() {
@@ -344,6 +354,7 @@ export default function App() {
               profile={currentProfile}
               currentInterests={user.interests}
               onSwipe={handleSwipe}
+              onOpenDetails={setDetailProfile}
             />
           ) : (
             <View style={styles.emptyImmersive}>
@@ -409,7 +420,7 @@ export default function App() {
               <Pressable accessibilityRole="button" accessibilityLabel="Curtir" style={[styles.roundAction, styles.roundActionLarge]} onPress={() => handleSwipe('like')}>
                 <Text style={[styles.roundActionText, styles.likeText]}>♥</Text>
               </Pressable>
-              <Pressable accessibilityRole="button" accessibilityLabel="Mensagem" style={[styles.roundAction, styles.roundActionSmall]} onPress={messageCurrentProfile}>
+              <Pressable accessibilityRole="button" accessibilityLabel="Mensagem" style={[styles.roundAction, styles.roundActionSmall]} onPress={() => messageCurrentProfile()}>
                 <Text style={[styles.roundActionText, styles.messageText]}>➤</Text>
               </Pressable>
             </View>
@@ -433,7 +444,7 @@ export default function App() {
                   <Text style={styles.sectionTitle}>Perto de você</Text>
                   <Text style={styles.muted}>{locationStatus}</Text>
                   {deck.slice(0, 4).map((profile) => (
-                    <Pressable key={profile.id} style={styles.exploreRow} onPress={() => setTab('discover')}>
+                    <Pressable key={profile.id} style={styles.exploreRow} onPress={() => setDetailProfile(profile)}>
                       <View style={[styles.miniAvatar, { backgroundColor: profile.gradient[0] }]}>
                         <Text style={styles.miniInitials}>{initials(profile.name)}</Text>
                       </View>
@@ -478,6 +489,14 @@ export default function App() {
                         {match.unread > 0 && (
                           <View style={styles.badge}><Text style={styles.badgeText}>{match.unread}</Text></View>
                         )}
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel={`Ver apresentação de ${profile.name}`}
+                          style={styles.viewProfileButton}
+                          onPress={() => setDetailProfile(profile)}
+                        >
+                          <Text style={styles.viewProfileText}>Perfil</Text>
+                        </Pressable>
                       </Pressable>
                     );
                   })
@@ -602,6 +621,15 @@ export default function App() {
         })}
       </View>
 
+      <ProfileDetails
+        profile={detailProfile}
+        currentInterests={user.interests}
+        onClose={() => setDetailProfile(null)}
+        onSwipe={handleSwipe}
+        onMessage={messageCurrentProfile}
+        onReport={(profile) => reportOrBlock('report', profile)}
+        onBlock={(profile) => reportOrBlock('block', profile)}
+      />
       <PremiumModal visible={premiumVisible} onClose={() => setPremiumVisible(false)} onSubscribe={subscribe} />
       <MatchModal
         profile={matchProfile}
@@ -772,6 +800,11 @@ const styles = StyleSheet.create({
     borderTopWidth: 1, borderTopColor: theme.colors.border,
   },
   exploreArrow: { color: theme.colors.muted, fontSize: 30, fontWeight: '700' },
+  viewProfileButton: {
+    backgroundColor: theme.colors.surfaceMuted, borderRadius: 999,
+    paddingHorizontal: 12, paddingVertical: 8,
+  },
+  viewProfileText: { color: theme.colors.primaryDark, fontWeight: '900', fontSize: 12 },
   profileSummary: { flexDirection: 'row', alignItems: 'center', gap: 14, marginBottom: 6 },
   profileAvatar: { backgroundColor: theme.colors.primary, width: 64, height: 64, borderRadius: 32 },
   secondaryButton: {
