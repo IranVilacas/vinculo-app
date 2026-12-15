@@ -1,5 +1,5 @@
-import React, { useRef } from 'react';
-import { Animated, PanResponder, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { Animated, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
 import { compatibility, initials } from '../domain/logic';
 import type { Profile, SwipeAction } from '../domain/types';
 import { theme } from '../theme';
@@ -10,8 +10,16 @@ interface Props {
   onSwipe: (action: SwipeAction) => void;
 }
 
+const PHOTO_PANELS = 4;
+
 export function ProfileCard({ profile, currentInterests, onSwipe }: Props) {
   const pan = useRef(new Animated.ValueXY()).current;
+  const [photoIndex, setPhotoIndex] = useState(0);
+
+  useEffect(() => {
+    setPhotoIndex(0);
+    pan.setValue({ x: 0, y: 0 });
+  }, [pan, profile.id]);
 
   const responder = useRef(
     PanResponder.create({
@@ -34,96 +42,178 @@ export function ProfileCard({ profile, currentInterests, onSwipe }: Props) {
 
   const rotate = pan.x.interpolate({
     inputRange: [-180, 0, 180],
-    outputRange: ['-8deg', '0deg', '8deg'],
+    outputRange: ['-7deg', '0deg', '7deg'],
   });
+  const likeOpacity = pan.x.interpolate({
+    inputRange: [24, 110],
+    outputRange: [0, 1],
+    extrapolate: 'clamp',
+  });
+  const passOpacity = pan.x.interpolate({
+    inputRange: [-110, -24],
+    outputRange: [1, 0],
+    extrapolate: 'clamp',
+  });
+
+  const panelColors = [profile.gradient[0], profile.gradient[1], '#123c69', '#6d28d9'];
+  const panelLabels = ['Perfil fictício', 'Interesses', 'Valores', 'Conversa'];
 
   return (
     <Animated.View
       {...responder.panHandlers}
-      style={[styles.card, { transform: [{ translateX: pan.x }, { translateY: pan.y }, { rotate }] }]}
+      style={[
+        styles.card,
+        { backgroundColor: panelColors[photoIndex], transform: [{ translateX: pan.x }, { translateY: pan.y }, { rotate }] },
+      ]}
     >
-      <View style={[styles.avatar, { backgroundColor: profile.gradient[0] }]}>
-        <Text style={styles.initials}>{initials(profile.name)}</Text>
-        <View style={styles.compatibility}>
-          <Text style={styles.compatibilityText}>
-            {compatibility(currentInterests, profile)}% compatível
-          </Text>
-        </View>
-      </View>
+      <View style={[styles.glow, styles.glowOne, { backgroundColor: profile.gradient[1] }]} />
+      <View style={[styles.glow, styles.glowTwo, { backgroundColor: profile.gradient[0] }]} />
+      <View style={styles.horizon} />
+      <View style={styles.sun} />
 
-      <Text style={styles.name}>
-        {profile.name}, {profile.age} {profile.verifiedConcept ? '✓' : ''}
-      </Text>
-      <Text style={styles.meta}>
-        {profile.occupation} · {profile.location.city}, {profile.location.state} ·{' '}
-        {profile.location.country}
-      </Text>
-      <Text style={styles.distance}>a aproximadamente {profile.distanceKm} km</Text>
-      <Text style={styles.bio}>{profile.bio}</Text>
-
-      <View style={styles.chips}>
-        {profile.interests.map((interest) => (
-          <Text key={interest} style={styles.chip}>{interest}</Text>
+      <View style={styles.photoIndicators} accessibilityLabel={`Foto fictícia ${photoIndex + 1} de ${PHOTO_PANELS}`}>
+        {Array.from({ length: PHOTO_PANELS }).map((_, index) => (
+          <View key={index} style={[styles.photoIndicator, index === photoIndex && styles.photoIndicatorActive]} />
         ))}
       </View>
 
-      <View style={styles.prompt}>
-        <Text style={styles.promptText}>{profile.prompts[0]}</Text>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Painel anterior do perfil"
+        style={[styles.photoZone, styles.photoZoneLeft]}
+        onPress={() => setPhotoIndex((current) => Math.max(0, current - 1))}
+      />
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Próximo painel do perfil"
+        style={[styles.photoZone, styles.photoZoneRight]}
+        onPress={() => setPhotoIndex((current) => Math.min(PHOTO_PANELS - 1, current + 1))}
+      />
+
+      <Animated.View style={[styles.stamp, styles.likeStamp, { opacity: likeOpacity }]}>
+        <Text style={styles.stampText}>CURTIR</Text>
+      </Animated.View>
+      <Animated.View style={[styles.stamp, styles.passStamp, { opacity: passOpacity }]}>
+        <Text style={styles.stampText}>PASSAR</Text>
+      </Animated.View>
+
+      <View style={styles.avatarWrap} pointerEvents="none">
+        <View style={styles.avatarRing}>
+          <Text style={styles.initials}>{initials(profile.name)}</Text>
+        </View>
+        <Text style={styles.panelLabel}>{panelLabels[photoIndex]}</Text>
       </View>
-      <Text style={styles.hint}>Arraste para a direita para curtir ou para a esquerda para passar.</Text>
+
+      <View style={styles.compatibility}>
+        <Text style={styles.compatibilityText}>{compatibility(currentInterests, profile)}% compatível</Text>
+      </View>
+
+      <View style={styles.info}>
+        <View style={styles.proximityBadge}>
+          <Text style={styles.proximityText}>{profile.distanceKm <= 50 ? 'Perto de mim' : 'Descoberta'}</Text>
+        </View>
+
+        <Text style={styles.name}>
+          {profile.name} {profile.age}
+          {profile.verifiedConcept ? '  ✓' : ''}
+        </Text>
+        <Text style={styles.distance}>⌖ a {profile.distanceKm} km de distância</Text>
+        <Text style={styles.meta}>
+          {profile.occupation} · {profile.location.city}, {profile.location.state} · {profile.location.country}
+        </Text>
+        <Text style={styles.bio} numberOfLines={2}>{profile.bio}</Text>
+
+        <View style={styles.chips}>
+          {profile.interests.slice(0, 4).map((interest) => (
+            <Text key={interest} style={styles.chip}>{interest}</Text>
+          ))}
+        </View>
+
+        <Text style={styles.prompt} numberOfLines={2}>“{profile.prompts[0]}”</Text>
+      </View>
     </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: theme.colors.surface,
-    borderRadius: 32,
-    padding: 20,
-    shadowColor: '#000',
-    shadowOpacity: 0.18,
-    shadowRadius: 18,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 6,
-  },
-  avatar: {
-    height: 280,
-    borderRadius: 26,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 18,
-  },
-  initials: { color: theme.colors.white, fontSize: 92, fontWeight: '800' },
-  compatibility: {
-    position: 'absolute',
-    right: 14,
-    top: 14,
-    backgroundColor: 'rgba(15,23,42,0.82)',
-    borderRadius: 999,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-  },
-  compatibilityText: { color: theme.colors.white, fontWeight: '700' },
-  name: { fontSize: 30, fontWeight: '800', color: theme.colors.text },
-  meta: { color: theme.colors.muted, marginTop: 4, fontSize: 15 },
-  distance: { color: theme.colors.teal, fontWeight: '700', marginTop: 4 },
-  bio: { color: theme.colors.text, fontSize: 16, lineHeight: 23, marginTop: 14 },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 16 },
-  chip: {
-    backgroundColor: theme.colors.surfaceMuted,
-    color: theme.colors.text,
-    borderRadius: 999,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
+    flex: 1,
+    minHeight: 520,
+    borderRadius: 30,
     overflow: 'hidden',
-    fontWeight: '600',
+    shadowColor: '#000',
+    shadowOpacity: 0.28,
+    shadowRadius: 20,
+    shadowOffset: { width: 0, height: 10 },
+    elevation: 8,
   },
-  prompt: {
-    backgroundColor: '#fff1f2',
-    borderRadius: 18,
-    padding: 14,
-    marginTop: 16,
+  glow: { position: 'absolute', borderRadius: 999, opacity: 0.42 },
+  glowOne: { width: 390, height: 390, right: -150, top: -90 },
+  glowTwo: { width: 330, height: 330, left: -170, bottom: 90, opacity: 0.3 },
+  horizon: {
+    position: 'absolute', left: -60, right: -60, bottom: 190, height: 190,
+    borderTopLeftRadius: 220, borderTopRightRadius: 220,
+    backgroundColor: 'rgba(255,255,255,0.13)',
   },
-  promptText: { color: theme.colors.primaryDark, fontWeight: '600', lineHeight: 21 },
-  hint: { color: theme.colors.muted, textAlign: 'center', marginTop: 14, fontSize: 12 },
+  sun: {
+    position: 'absolute', width: 92, height: 92, borderRadius: 46,
+    right: 42, top: 118, backgroundColor: 'rgba(255,255,255,0.24)',
+  },
+  photoIndicators: {
+    position: 'absolute', top: 76, left: 22, right: 22, zIndex: 5,
+    flexDirection: 'row', gap: 6,
+  },
+  photoIndicator: { flex: 1, height: 4, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.38)' },
+  photoIndicatorActive: { backgroundColor: theme.colors.white },
+  photoZone: { position: 'absolute', top: 92, bottom: 250, width: '42%', zIndex: 4 },
+  photoZoneLeft: { left: 0 },
+  photoZoneRight: { right: 0 },
+  stamp: {
+    position: 'absolute', top: 126, zIndex: 6, borderWidth: 3, borderRadius: 10,
+    paddingHorizontal: 12, paddingVertical: 6, backgroundColor: 'rgba(0,0,0,0.16)',
+  },
+  likeStamp: { left: 24, borderColor: '#4ade80', transform: [{ rotate: '-12deg' }] },
+  passStamp: { right: 24, borderColor: '#fb7185', transform: [{ rotate: '12deg' }] },
+  stampText: { color: theme.colors.white, fontSize: 20, fontWeight: '900', letterSpacing: 1 },
+  avatarWrap: {
+    position: 'absolute', top: 132, left: 0, right: 0, zIndex: 3,
+    alignItems: 'center',
+  },
+  avatarRing: {
+    width: 188, height: 188, borderRadius: 94, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: 'rgba(255,255,255,0.2)', borderWidth: 2, borderColor: 'rgba(255,255,255,0.72)',
+  },
+  initials: { color: theme.colors.white, fontSize: 76, fontWeight: '900' },
+  panelLabel: {
+    marginTop: 14, color: theme.colors.white, fontWeight: '800',
+    backgroundColor: 'rgba(15,23,42,0.42)', borderRadius: 999,
+    paddingHorizontal: 13, paddingVertical: 7, overflow: 'hidden',
+  },
+  compatibility: {
+    position: 'absolute', right: 18, top: 96, zIndex: 6,
+    backgroundColor: 'rgba(15,23,42,0.72)', borderRadius: 999,
+    paddingHorizontal: 12, paddingVertical: 7,
+  },
+  compatibilityText: { color: theme.colors.white, fontWeight: '800', fontSize: 12 },
+  info: {
+    position: 'absolute', left: 0, right: 0, bottom: 0, zIndex: 5,
+    paddingHorizontal: 24, paddingTop: 74, paddingBottom: 118,
+    backgroundColor: 'rgba(2,6,23,0.58)',
+  },
+  proximityBadge: {
+    alignSelf: 'flex-start', backgroundColor: theme.colors.white, borderRadius: 999,
+    paddingHorizontal: 14, paddingVertical: 7, marginBottom: 12,
+  },
+  proximityText: { color: theme.colors.text, fontWeight: '900' },
+  name: { color: theme.colors.white, fontSize: 40, lineHeight: 44, fontWeight: '900' },
+  distance: { color: theme.colors.white, fontSize: 17, fontWeight: '700', marginTop: 5 },
+  meta: { color: 'rgba(255,255,255,0.86)', marginTop: 5, fontSize: 14 },
+  bio: { color: theme.colors.white, fontSize: 15, lineHeight: 21, marginTop: 10 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginTop: 12 },
+  chip: {
+    color: theme.colors.white, backgroundColor: 'rgba(255,255,255,0.2)',
+    borderWidth: 1, borderColor: 'rgba(255,255,255,0.34)', borderRadius: 999,
+    paddingHorizontal: 11, paddingVertical: 6, overflow: 'hidden', fontWeight: '700', fontSize: 12,
+  },
+  prompt: { color: 'rgba(255,255,255,0.92)', fontStyle: 'italic', lineHeight: 20, marginTop: 11 },
 });
