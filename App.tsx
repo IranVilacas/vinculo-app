@@ -1,12 +1,14 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Location from 'expo-location';
 import { StatusBar } from 'expo-status-bar';
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Alert,
   Pressable,
   SafeAreaView,
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
   TextInput,
   View,
@@ -15,6 +17,8 @@ import { MatchModal } from './src/components/MatchModal';
 import { PremiumModal } from './src/components/PremiumModal';
 import { ProfileCard } from './src/components/ProfileCard';
 import { ProfileDetails } from './src/components/ProfileDetails';
+import { ExploreScreen } from './src/components/ExploreScreen';
+import { SettingsScreen } from './src/components/SettingsScreen';
 import { currentUserMock, mockProfiles, mockReplies, openingMessages } from './src/data/mock';
 import {
   canLike,
@@ -25,12 +29,16 @@ import {
   remainingLikes,
   shouldMatch,
 } from './src/domain/logic';
+import { exploreCategoryById, matchesExploreCategory } from './src/domain/explore';
+import { defaultSettings, formatDistance, tierForPlan } from './src/domain/settings';
 import type {
+  AppSettings,
   CurrentUser,
   Match,
   Message,
   PlanId,
   Preferences,
+  PremiumTier,
   Profile,
   ReportBlock,
   Subscription,
@@ -38,9 +46,9 @@ import type {
   SwipeAction,
 } from './src/domain/types';
 import { getBackendMode } from './src/lib/supabase';
-import { theme } from './src/theme';
+import { getAppTheme, type AppTheme } from './src/theme';
 
-type Tab = 'discover' | 'explore' | 'likes' | 'chat' | 'profile' | 'safety';
+type Tab = 'discover' | 'explore' | 'likes' | 'chat' | 'profile' | 'safety' | 'settings';
 type DiscoverMode = 'for-you' | 'nearby' | 'premium';
 
 export default function App() {
@@ -68,25 +76,76 @@ export default function App() {
   const [discoverMode, setDiscoverMode] = useState<DiscoverMode>('for-you');
   const [filtersVisible, setFiltersVisible] = useState(false);
   const [detailProfile, setDetailProfile] = useState<Profile | null>(null);
+  const [settings, setSettings] = useState<AppSettings>(defaultSettings);
+  const [pendingPremiumTier, setPendingPremiumTier] = useState<PremiumTier>('plus');
+  const [exploreCategoryId, setExploreCategoryId] = useState<string | null>(null);
+  const [themeLoaded, setThemeLoaded] = useState(false);
+  const appTheme = getAppTheme(settings.darkMode);
+  const styles = useMemo(() => createStyles(appTheme), [settings.darkMode]);
 
   const seen = useMemo(() => new Set(swipes.map((swipe) => swipe.toProfileId)), [swipes]);
   const blocked = useMemo(
     () => new Set(reportsBlocks.filter((item) => item.kind === 'block').map((item) => item.profileId)),
     [reportsBlocks],
   );
+  const premium = isPremium(subscription);
+  const effectivePreferences = useMemo<Preferences>(
+    () => ({
+      ...preferences,
+      expandDistance: settings.expandDistance,
+      expandAge: settings.expandAge,
+      minPhotos: premium ? settings.minPhotos : 0,
+      requireBio: premium ? settings.requireBio : false,
+      selectedInterests: premium ? settings.selectedInterests : [],
+      selectedLanguages: premium ? settings.selectedLanguages : [],
+      premiumPreferences: premium ? settings.premiumPreferences : {},
+    }),
+    [preferences, premium, settings],
+  );
+  const baseDeck = useMemo(
+    () => filterProfiles(mockProfiles, effectivePreferences, seen, blocked),
+    [effectivePreferences, seen, blocked],
+  );
   const deck = useMemo(
-    () => filterProfiles(mockProfiles, preferences, seen, blocked),
-    [preferences, seen, blocked],
+    () => baseDeck.filter((profile) => matchesExploreCategory(profile, exploreCategoryId)),
+    [baseDeck, exploreCategoryId],
   );
   const currentProfile = deck[0];
-  const premium = isPremium(subscription);
   const likesLeft = remainingLikes(swipes, subscription);
+
+  useEffect(() => {
+    let active = true;
+    AsyncStorage.getItem('vinculo.theme.darkMode.v1')
+      .then((value) => {
+        if (active && (value === 'true' || value === 'false')) {
+          setSettings((previous) => ({ ...previous, darkMode: value === 'true' }));
+        }
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (active) setThemeLoaded(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!themeLoaded) return;
+    AsyncStorage.setItem('vinculo.theme.darkMode.v1', String(settings.darkMode)).catch(() => undefined);
+  }, [settings.darkMode, themeLoaded]);
+
+  function openPremium(tier: PremiumTier = settings.premiumTier) {
+    setPendingPremiumTier(tier);
+    setSettings((previous) => ({ ...previous, premiumTier: tier }));
+    setPremiumVisible(true);
+  }
 
   function handleSwipe(action: SwipeAction, profile: Profile | undefined = currentProfile) {
     if (!profile) return;
     const currentProfile = profile;
     if (action !== 'pass' && !canLike(swipes, subscription)) {
-      setPremiumVisible(true);
+      openPremium();
       return;
     }
 
@@ -130,7 +189,7 @@ export default function App() {
       return;
     }
     if (!canLike(swipes, subscription)) {
-      setPremiumVisible(true);
+      openPremium();
       return;
     }
     handleSwipe('super', currentProfile);
@@ -150,14 +209,39 @@ export default function App() {
     }
     if (mode === 'premium') {
       setFiltersVisible(true);
-      if (!premium) setPremiumVisible(true);
+      if (!premium) openPremium();
     }
   }
 
   function subscribe(plan: Exclude<PlanId, 'free'>) {
-    setSubscription({ plan, active: true, startedAt: new Date().toISOString(), simulated: true });
+    const tier = pendingPremiumTier ?? tierForPlan(plan);
+    setSubscription({ plan, tier, active: true, startedAt: new Date().toISOString(), simulated: true });
+    setSettings((previous) => ({ ...previous, premiumTier: tier }));
     setPremiumVisible(false);
-    Alert.alert('Premium simulado ativado', 'Nenhuma cobrança real foi feita neste MVP.');
+    Alert.alert('Premium simulado ativado', `Vínculo ${tier.toUpperCase()} demonstrativo. Nenhuma cobrança real foi feita neste MVP.`);
+  }
+
+  function signOut() {
+    setAuthenticated(false);
+    setTab('discover');
+    setDetailProfile(null);
+    setPremiumVisible(false);
+  }
+
+  function deleteAccount() {
+    setUser(currentUserMock);
+    setPreferences({ minAge: 24, maxAge: 40, maxDistanceKm: 20000, intention: 'todas', interest: '' });
+    setSettings(defaultSettings);
+    setSwipes([]);
+    setMatches([]);
+    setMessages([]);
+    setSubscription({ plan: 'free', active: false, simulated: true });
+    setReportsBlocks([]);
+    setActiveMatchId(null);
+    setExploreCategoryId(null);
+    setLocationSearch('');
+    setLocationStatus('Localização manual: Rio das Ostras, RJ, Brasil');
+    signOut();
   }
 
   async function useCurrentLocation() {
@@ -177,12 +261,12 @@ export default function App() {
     setLocationStatus(`Perto de ${city}${state ? `, ${state}` : ''}${country ? `, ${country}` : ''} · localização aproximada`);
   }
 
-  function applyWorldLocation() {
+  function applyWorldLocation(queryOverride?: string) {
     if (!premium) {
-      setPremiumVisible(true);
+      openPremium();
       return;
     }
-    const query = locationSearch.trim();
+    const query = (queryOverride ?? locationSearch).trim();
     if (!query) return;
     const found = mockProfiles.find((profile) =>
       [profile.location.city, profile.location.state, profile.location.country]
@@ -192,6 +276,7 @@ export default function App() {
     );
     const location = found?.location ?? { city: query, state: '', country: 'Mundo' };
     setUser((previous) => ({ ...previous, location }));
+    setSettings((previous) => ({ ...previous, passportMode: true }));
     setLocationStatus(`Descoberta em ${location.city}${location.state ? `, ${location.state}` : ''}, ${location.country}`);
     Alert.alert('Localização atualizada', 'No produto real, o mapa e os perfis viriam do backend com consentimento e privacidade.');
   }
@@ -238,7 +323,7 @@ export default function App() {
   if (!authenticated) {
     return (
       <SafeAreaView style={styles.auth}>
-        <StatusBar style="light" />
+        <StatusBar style={settings.darkMode ? 'light' : 'dark'} />
         <Text style={styles.logo}>♥ Vínculo</Text>
         <Text style={styles.authTitle}>Relacionamento sério, com intenção e respeito.</Text>
         <Text style={styles.authText}>
@@ -289,7 +374,7 @@ export default function App() {
         <Pressable style={styles.smallButton} onPress={useCurrentLocation}>
           <Text style={styles.smallButtonText}>⌖ Minha localização</Text>
         </Pressable>
-        <Pressable style={styles.smallButtonLight} onPress={() => setPremiumVisible(true)}>
+        <Pressable style={styles.smallButtonLight} onPress={() => openPremium()}>
           <Text style={styles.smallButtonLightText}>{premium ? 'Premium ativo' : `♥ ${likesLeft}/30 · Premium`}</Text>
         </Pressable>
       </View>
@@ -298,15 +383,16 @@ export default function App() {
         <TextInput
           style={[styles.input, styles.flex]}
           placeholder="País, estado, cidade ou local"
+        placeholderTextColor={appTheme.colors.muted}
           value={locationSearch}
           onChangeText={setLocationSearch}
         />
-        <Pressable style={styles.smallButton} onPress={applyWorldLocation}>
+        <Pressable style={styles.smallButton} onPress={() => applyWorldLocation()}>
           <Text style={styles.smallButtonText}>{premium ? 'Aplicar' : '🔒 Aplicar'}</Text>
         </Pressable>
       </View>
 
-      <Text style={styles.muted}>Idade {preferences.minAge}–{preferences.maxAge} · até {preferences.maxDistanceKm} km</Text>
+      <Text style={styles.muted}>Idade {preferences.minAge}–{preferences.maxAge} · até {formatDistance(preferences.maxDistanceKm, settings.distanceUnit).replace(' de distância', '')}</Text>
       <View style={styles.row}>
         <Pressable style={styles.chipButton} onPress={() => selectDiscoverMode('nearby')}>
           <Text>Até 50 km</Text>
@@ -328,7 +414,7 @@ export default function App() {
       </View>
       <TextInput
         style={styles.input}
-        placeholder="Filtrar por interesse: anime, praia, tecnologia..."
+        placeholder="Filtrar por interesse: anime, praia, tecnologia..." placeholderTextColor={appTheme.colors.muted}
         value={preferences.interest}
         onChangeText={(interest) => setPreferences({ ...preferences, interest })}
       />
@@ -344,7 +430,7 @@ export default function App() {
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar style={tab === 'discover' ? 'light' : 'dark'} />
+      <StatusBar style={settings.darkMode ? 'light' : 'dark'} />
 
       {tab === 'discover' ? (
         <View style={styles.discoverScreen}>
@@ -353,6 +439,7 @@ export default function App() {
               key={currentProfile.id}
               profile={currentProfile}
               currentInterests={user.interests}
+              distanceUnit={settings.distanceUnit}
               onSwipe={handleSwipe}
               onOpenDetails={setDetailProfile}
             />
@@ -398,11 +485,26 @@ export default function App() {
               accessibilityRole="button"
               accessibilityLabel="Abrir Premium"
               style={styles.sparkButton}
-              onPress={() => setPremiumVisible(true)}
+              onPress={() => openPremium()}
             >
               <Text style={styles.sparkButtonText}>✦</Text>
             </Pressable>
           </View>
+
+          {exploreCategoryId && (
+            <View style={styles.activeCategoryBar}>
+              <Text style={styles.activeCategoryText}>
+                Explorar: {exploreCategoryById(exploreCategoryId)?.label ?? 'Categoria'}
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Limpar categoria do Explorar"
+                onPress={() => setExploreCategoryId(null)}
+              >
+                <Text style={styles.activeCategoryClear}>Limpar</Text>
+              </Pressable>
+            </View>
+          )}
 
           {filtersVisible && <View style={styles.filterOverlay}>{filterPanel}</View>}
 
@@ -426,39 +528,64 @@ export default function App() {
             </View>
           )}
         </View>
+      ) : tab === 'explore' ? (
+        <ExploreScreen
+          profiles={baseDeck}
+          currentInterests={user.interests}
+          selectedCategoryId={exploreCategoryId}
+          distanceUnit={settings.distanceUnit}
+          locationStatus={locationStatus}
+          premium={premium}
+          likesLeft={likesLeft}
+          theme={appTheme}
+          onSelectCategory={setExploreCategoryId}
+          onOpenDiscovery={(categoryId) => {
+            setExploreCategoryId(categoryId);
+            setTab('discover');
+          }}
+          onOpenProfile={setDetailProfile}
+          onOpenPremium={() => openPremium()}
+          onOpenSettings={() => setTab('settings')}
+        />
+      ) : tab === 'settings' ? (
+        <SettingsScreen
+          settings={settings}
+          preferences={preferences}
+          premium={premium}
+          likesLeft={likesLeft}
+          locationLabel={`${user.location.city}${user.location.state ? `, ${user.location.state}` : ''}, ${user.location.country}`}
+          locationStatus={locationStatus}
+          onBack={() => setTab('profile')}
+          onChangeSettings={setSettings}
+          onChangePreferences={setPreferences}
+          onOpenPremium={openPremium}
+          onUseCurrentLocation={() => void useCurrentLocation()}
+          onApplyWorldLocation={applyWorldLocation}
+          onOpenSafety={() => setTab('safety')}
+          onSignOut={signOut}
+          onDeleteAccount={deleteAccount}
+          theme={appTheme}
+        />
       ) : (
         <>
           <View style={styles.header}>
             <Text style={styles.headerLogo}>♥ Vínculo</Text>
-            <Pressable style={styles.premiumPill} onPress={() => setPremiumVisible(true)}>
-              <Text style={styles.premiumPillText}>{premium ? 'Premium ativo' : `♥ ${likesLeft}/30 · Premium`}</Text>
-            </Pressable>
+            <View style={styles.headerActions}>
+              <Pressable style={styles.premiumPill} onPress={() => openPremium()}>
+                <Text style={styles.premiumPillText}>{premium ? 'Premium ativo' : `♥ ${likesLeft}/30 · Premium`}</Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Abrir configurações"
+                style={styles.settingsButton}
+                onPress={() => setTab('settings')}
+              >
+                <Text style={styles.settingsButtonText}>⚙</Text>
+              </Pressable>
+            </View>
           </View>
 
           <ScrollView contentContainerStyle={styles.content}>
-            {tab === 'explore' && (
-              <>
-                <Text style={styles.pageTitle}>Explorar</Text>
-                {filterPanel}
-                <View style={styles.card}>
-                  <Text style={styles.sectionTitle}>Perto de você</Text>
-                  <Text style={styles.muted}>{locationStatus}</Text>
-                  {deck.slice(0, 4).map((profile) => (
-                    <Pressable key={profile.id} style={styles.exploreRow} onPress={() => setDetailProfile(profile)}>
-                      <View style={[styles.miniAvatar, { backgroundColor: profile.gradient[0] }]}>
-                        <Text style={styles.miniInitials}>{initials(profile.name)}</Text>
-                      </View>
-                      <View style={styles.flex}>
-                        <Text style={styles.matchName}>{profile.name}, {profile.age}</Text>
-                        <Text style={styles.muted}>{profile.location.city} · a {profile.distanceKm} km</Text>
-                      </View>
-                      <Text style={styles.exploreArrow}>›</Text>
-                    </Pressable>
-                  ))}
-                  {deck.length === 0 && <Text style={styles.muted}>Nenhum perfil fictício neste filtro.</Text>}
-                </View>
-              </>
-            )}
 
             {(tab === 'likes' || tab === 'chat') && (
               <>
@@ -515,7 +642,7 @@ export default function App() {
                     <View style={styles.row}>
                       <TextInput
                         style={[styles.input, styles.flex]}
-                        placeholder="Escreva com respeito..."
+                        placeholder="Escreva com respeito..." placeholderTextColor={appTheme.colors.muted}
                         value={draft}
                         onChangeText={setDraft}
                         onSubmitEditing={sendMessage}
@@ -570,6 +697,28 @@ export default function App() {
                   <Pressable style={styles.primaryButton} onPress={() => Alert.alert('Perfil salvo localmente', 'No produto real, salvaria no Supabase com RLS.')}>
                     <Text style={styles.primaryButtonText}>Salvar perfil</Text>
                   </Pressable>
+                  <View style={styles.themeQuickRow}>
+                    <View style={styles.flex}>
+                      <Text style={styles.themeQuickTitle}>
+                        {settings.darkMode ? '☾ Tema escuro' : '☀ Tema claro'}
+                      </Text>
+                      <Text style={styles.themeQuickText}>
+                        {settings.darkMode ? 'Fundo preto e letras brancas' : 'Fundo branco e letras pretas'}
+                      </Text>
+                    </View>
+                    <Switch
+                      accessibilityLabel="Alternar tema escuro"
+                      value={settings.darkMode}
+                      onValueChange={(darkMode) =>
+                        setSettings((previous) => ({ ...previous, darkMode }))
+                      }
+                      trackColor={{ false: '#d4d4d8', true: '#e11d63' }}
+                      thumbColor="#ffffff"
+                    />
+                  </View>
+                  <Pressable style={styles.secondaryButton} onPress={() => setTab('settings')}>
+                    <Text style={styles.secondaryButtonText}>⚙ Configurações</Text>
+                  </Pressable>
                   <Pressable style={styles.secondaryButton} onPress={() => setTab('safety')}>
                     <Text style={styles.secondaryButtonText}>Segurança e privacidade</Text>
                   </Pressable>
@@ -600,7 +749,7 @@ export default function App() {
 
       <View style={styles.bottomNav}>
         {bottomTabs.map((item) => {
-          const active = tab === item.key || (tab === 'safety' && item.key === 'profile');
+          const active = tab === item.key || ((tab === 'safety' || tab === 'settings') && item.key === 'profile');
           return (
             <Pressable
               key={item.key}
@@ -624,15 +773,18 @@ export default function App() {
       <ProfileDetails
         profile={detailProfile}
         currentInterests={user.interests}
+        distanceUnit={settings.distanceUnit}
+        theme={appTheme}
         onClose={() => setDetailProfile(null)}
         onSwipe={handleSwipe}
         onMessage={messageCurrentProfile}
         onReport={(profile) => reportOrBlock('report', profile)}
         onBlock={(profile) => reportOrBlock('block', profile)}
       />
-      <PremiumModal visible={premiumVisible} onClose={() => setPremiumVisible(false)} onSubscribe={subscribe} />
+      <PremiumModal visible={premiumVisible} selectedTier={pendingPremiumTier} theme={appTheme} onClose={() => setPremiumVisible(false)} onSubscribe={subscribe} />
       <MatchModal
         profile={matchProfile}
+        theme={appTheme}
         onClose={() => setMatchProfile(null)}
         onChat={() => {
           if (matchProfile) setActiveMatchId(`match-${matchProfile.id}`);
@@ -644,25 +796,32 @@ export default function App() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#070b14' },
+function createStyles(theme: AppTheme) {
+  return StyleSheet.create({
+  container: { flex: 1, backgroundColor: theme.colors.background },
   auth: { flex: 1, backgroundColor: theme.colors.background, padding: 24, justifyContent: 'center' },
-  logo: { color: theme.colors.white, fontSize: 42, fontWeight: '900' },
-  authTitle: { color: theme.colors.white, fontSize: 32, fontWeight: '800', lineHeight: 39, marginTop: 18 },
-  authText: { color: '#cbd5e1', fontSize: 16, lineHeight: 23, marginTop: 12 },
-  authCard: { backgroundColor: theme.colors.surface, borderRadius: 28, padding: 20, marginTop: 28 },
+  logo: { color: theme.colors.primary, fontSize: 42, fontWeight: '900' },
+  authTitle: { color: theme.colors.text, fontSize: 32, fontWeight: '800', lineHeight: 39, marginTop: 18 },
+  authText: { color: theme.colors.muted, fontSize: 16, lineHeight: 23, marginTop: 12 },
+  authCard: { backgroundColor: theme.colors.surface, borderWidth: 1, borderColor: theme.colors.border, borderRadius: 28, padding: 20, marginTop: 28 },
   header: {
     flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
     paddingHorizontal: 18, paddingVertical: 12, backgroundColor: theme.colors.surface,
     borderBottomWidth: 1, borderBottomColor: theme.colors.border,
   },
   headerLogo: { fontSize: 25, fontWeight: '900', color: theme.colors.primary },
-  premiumPill: { backgroundColor: '#fff1f2', borderRadius: 999, paddingHorizontal: 13, paddingVertical: 8 },
+  premiumPill: { backgroundColor: theme.colors.surfaceMuted, borderWidth: 1, borderColor: theme.colors.border, borderRadius: 999, paddingHorizontal: 13, paddingVertical: 8 },
   premiumPillText: { color: theme.colors.primaryDark, fontWeight: '800' },
-  content: { padding: 18, paddingBottom: 118, gap: 16, backgroundColor: '#fff7f8', flexGrow: 1 },
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  settingsButton: {
+    width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: theme.colors.surfaceMuted,
+  },
+  settingsButtonText: { color: theme.colors.text, fontSize: 22, fontWeight: '900' },
+  content: { padding: 18, paddingBottom: 118, gap: 16, backgroundColor: theme.colors.background, flexGrow: 1 },
   locationCard: { backgroundColor: theme.colors.surface, borderRadius: 24, padding: 16, gap: 10 },
   filters: { backgroundColor: theme.colors.surface, borderRadius: 24, padding: 16, gap: 10 },
-  card: { backgroundColor: theme.colors.surface, borderRadius: 24, padding: 18, gap: 10 },
+  card: { backgroundColor: theme.colors.surface, borderWidth: 1, borderColor: theme.colors.border, borderRadius: 24, padding: 18, gap: 10 },
   sectionTitle: { fontSize: 19, fontWeight: '800', color: theme.colors.text },
   pageTitle: { fontSize: 30, fontWeight: '900', color: theme.colors.text },
   muted: { color: theme.colors.muted, lineHeight: 20 },
@@ -670,7 +829,7 @@ const styles = StyleSheet.create({
   label: { fontWeight: '700', color: theme.colors.text, marginTop: 8 },
   input: {
     borderWidth: 1, borderColor: theme.colors.border, borderRadius: 14,
-    paddingHorizontal: 13, paddingVertical: 11, backgroundColor: theme.colors.surface,
+    paddingHorizontal: 13, paddingVertical: 11, backgroundColor: theme.colors.inputBackground,
     color: theme.colors.text,
   },
   multiline: { minHeight: 92, textAlignVertical: 'top' },
@@ -693,13 +852,13 @@ const styles = StyleSheet.create({
   link: { color: theme.colors.primaryDark, fontWeight: '700', padding: 8 },
   empty: { backgroundColor: theme.colors.surface, borderRadius: 24, padding: 22, gap: 10 },
   matchRow: {
-    backgroundColor: theme.colors.surface, borderRadius: 20, padding: 14,
+    backgroundColor: theme.colors.surface, borderWidth: 1, borderColor: theme.colors.border, borderRadius: 20, padding: 14,
     flexDirection: 'row', gap: 13, alignItems: 'center',
   },
   miniAvatar: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center' },
   miniInitials: { color: theme.colors.white, fontWeight: '900', fontSize: 20 },
   matchName: { fontSize: 18, fontWeight: '800', color: theme.colors.text },
-  chat: { backgroundColor: theme.colors.surface, borderRadius: 24, padding: 16, gap: 10 },
+  chat: { backgroundColor: theme.colors.surface, borderWidth: 1, borderColor: theme.colors.border, borderRadius: 24, padding: 16, gap: 10 },
   bubble: { maxWidth: '82%', borderRadius: 18, paddingHorizontal: 13, paddingVertical: 10 },
   me: { alignSelf: 'flex-end', backgroundColor: theme.colors.primary },
   them: { alignSelf: 'flex-start', backgroundColor: theme.colors.surfaceMuted },
@@ -715,7 +874,7 @@ const styles = StyleSheet.create({
   tabText: { color: theme.colors.muted, fontWeight: '700' },
   tabActive: { color: theme.colors.primary },
 
-  discoverScreen: { flex: 1, paddingHorizontal: 10, paddingTop: 8, paddingBottom: 96, backgroundColor: '#070b14' },
+  discoverScreen: { flex: 1, paddingHorizontal: 10, paddingTop: 8, paddingBottom: 96, backgroundColor: theme.colors.background },
   discoverTopBar: {
     position: 'absolute', top: 18, left: 18, right: 18, zIndex: 20,
     flexDirection: 'row', alignItems: 'center', gap: 10,
@@ -778,13 +937,13 @@ const styles = StyleSheet.create({
   bottomNav: {
     position: 'absolute', left: 0, right: 0, bottom: 0, zIndex: 40,
     minHeight: 82, paddingHorizontal: 8, paddingTop: 9, paddingBottom: 12,
-    backgroundColor: '#070b14', borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.1)',
+    backgroundColor: theme.colors.navBackground, borderTopWidth: 1, borderTopColor: theme.colors.border,
     flexDirection: 'row', justifyContent: 'space-around',
   },
   bottomTab: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 2 },
-  bottomIcon: { color: '#94a3b8', fontSize: 25, lineHeight: 29, fontWeight: '900', textAlign: 'center' },
-  bottomLabel: { color: '#94a3b8', fontSize: 12, fontWeight: '800' },
-  bottomActive: { color: theme.colors.white },
+  bottomIcon: { color: theme.colors.navMuted, fontSize: 25, lineHeight: 29, fontWeight: '900', textAlign: 'center' },
+  bottomLabel: { color: theme.colors.navMuted, fontSize: 12, fontWeight: '800' },
+  bottomActive: { color: theme.colors.navActive },
   navBadge: {
     position: 'absolute', right: -13, top: -5, minWidth: 19, height: 19, borderRadius: 10,
     paddingHorizontal: 5, alignItems: 'center', justifyContent: 'center', backgroundColor: '#fb2c55',
@@ -813,4 +972,21 @@ const styles = StyleSheet.create({
   },
   secondaryButtonText: { color: theme.colors.text, fontWeight: '800' },
   small: { color: theme.colors.muted, fontSize: 12, marginTop: 10 },
-});
+  themeQuickRow: {
+    marginTop: 12, borderWidth: 1, borderColor: theme.colors.border,
+    backgroundColor: theme.colors.surfaceMuted, borderRadius: 18,
+    paddingHorizontal: 15, paddingVertical: 12,
+    flexDirection: 'row', alignItems: 'center', gap: 12,
+  },
+  themeQuickTitle: { color: theme.colors.text, fontWeight: '900', fontSize: 16 },
+  themeQuickText: { color: theme.colors.muted, marginTop: 2 },
+  activeCategoryBar: {
+    position: 'absolute', left: 18, right: 18, bottom: 190, zIndex: 25,
+    backgroundColor: theme.colors.surface, borderWidth: 1, borderColor: theme.colors.border,
+    borderRadius: 999, paddingHorizontal: 14, paddingVertical: 9,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12,
+  },
+  activeCategoryText: { color: theme.colors.text, fontWeight: '800', flex: 1 },
+  activeCategoryClear: { color: theme.colors.primary, fontWeight: '900' },
+  });
+}
