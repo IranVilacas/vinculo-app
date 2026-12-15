@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Location from 'expo-location';
+import * as ImagePicker from 'expo-image-picker';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -14,6 +15,7 @@ import {
   Text,
   TextInput,
   View,
+  Image,
 } from 'react-native';
 import { AuthScreen } from './src/components/AuthScreen';
 import { MatchModal } from './src/components/MatchModal';
@@ -25,6 +27,9 @@ import { SettingsScreen } from './src/components/SettingsScreen';
 import { currentUserMock, mockProfiles, mockReplies, openingMessages } from './src/data/mock';
 import {
   canLike,
+  clampDistanceKm,
+  FREE_MAX_DISTANCE_KM,
+  WORLD_MAX_DISTANCE_KM,
   createMatch,
   filterProfiles,
   initials,
@@ -59,7 +64,8 @@ import {
   type AuthResult,
   type AuthUserSummary,
 } from './src/services/auth';
-import { listDiscoveryProfiles } from './src/services/discovery';
+import { listDiscoveryProfiles, listWhoLikedMe } from './src/services/discovery';
+import { uploadProfilePhoto } from './src/services/photos';
 import { listMatches } from './src/services/matches';
 import {
   listMessages,
@@ -103,7 +109,7 @@ export default function App() {
   const [preferences, setPreferences] = useState<Preferences>({
     minAge: 24,
     maxAge: 40,
-    maxDistanceKm: 20000,
+    maxDistanceKm: FREE_MAX_DISTANCE_KM,
     intention: 'todas',
     interest: '',
   });
@@ -126,6 +132,7 @@ export default function App() {
   const [exploreCategoryId, setExploreCategoryId] = useState<string | null>(null);
   const [themeLoaded, setThemeLoaded] = useState(false);
   const [discoveryProfiles, setDiscoveryProfiles] = useState<Profile[]>([]);
+  const [whoLiked, setWhoLiked] = useState<Profile[]>([]);
   const [matchProfiles, setMatchProfiles] = useState<Record<string, Profile>>({});
   const [backendLoading, setBackendLoading] = useState(false);
   const [backendLoaded, setBackendLoaded] = useState(false);
@@ -151,7 +158,8 @@ export default function App() {
       expandDistance: settings.expandDistance,
       expandAge: settings.expandAge,
       minPhotos: premium ? settings.minPhotos : 0,
-      requireBio: premium ? settings.requireBio : false,
+      requireBio: settings.requireBio, // bio/filtro de bio liberado no grátis
+      maxDistanceKm: clampDistanceKm(preferences.maxDistanceKm, premium),
       selectedInterests: premium ? settings.selectedInterests : [],
       selectedLanguages: premium ? settings.selectedLanguages : [],
       premiumPreferences: premium ? settings.premiumPreferences : {},
@@ -194,6 +202,10 @@ export default function App() {
     AsyncStorage.setItem('vinculo.theme.darkMode.v1', String(settings.darkMode)).catch(() => undefined);
   }, [settings.darkMode, themeLoaded]);
 
+  useEffect(()=>{AsyncStorage.getItem('vinculo.profile.photo.v1').then(uri=>{if(uri)setUser(p=>p.photoUrl?p:{...p,photoUrl:uri,photoUrls:[uri]});}).catch(()=>undefined);},[]);
+  async function refreshWhoLiked(){ if(!premium){setWhoLiked([]);return;} try{setWhoLiked(await listWhoLikedMe());}catch{setWhoLiked([]);} }
+  useEffect(()=>{ if(tab==='likes') void refreshWhoLiked(); },[tab,premium]);
+  async function addProfilePhoto(){ const perm=await ImagePicker.requestMediaLibraryPermissionsAsync(); if(!perm.granted){Alert.alert('Permissão necessária','Autorize acesso às fotos para adicionar foto ao perfil.');return;} const result=await ImagePicker.launchImageLibraryAsync({mediaTypes:['images'],allowsEditing:true,aspect:[3,4],quality:0.85}); if(result.canceled||!result.assets[0])return; const uri=await uploadProfilePhoto(result.assets[0].uri); const next={...user,photoUrl:uri,photoUrls:[uri]}; setUser(next); await AsyncStorage.setItem('vinculo.profile.photo.v1',uri).catch(()=>undefined); Alert.alert('Foto adicionada','Foto do perfil atualizada. Salve o perfil para confirmar.'); }
   async function refreshMatchesAndMessages() {
     const matchRows = await listMatches();
     setMatches(matchRows.map((item) => item.match));
@@ -580,11 +592,11 @@ export default function App() {
   function selectDiscoverMode(mode: DiscoverMode) {
     setDiscoverMode(mode);
     if (mode === 'nearby') {
-      setPreferences((previous) => ({ ...previous, maxDistanceKm: 50 }));
+      setPreferences((previous) => ({ ...previous, maxDistanceKm: FREE_MAX_DISTANCE_KM }));
       void useCurrentLocation();
     }
     if (mode === 'for-you') {
-      setPreferences((previous) => ({ ...previous, maxDistanceKm: 20000 }));
+      setPreferences((previous) => ({ ...previous, maxDistanceKm: premium ? WORLD_MAX_DISTANCE_KM : FREE_MAX_DISTANCE_KM })); if(!premium) openPremium();
     }
     if (mode === 'premium') {
       setFiltersVisible(true);
@@ -640,7 +652,7 @@ export default function App() {
       return;
     }
     setUser(currentUserMock);
-    setPreferences({ minAge: 24, maxAge: 40, maxDistanceKm: 20000, intention: 'todas', interest: '' });
+    setPreferences({ minAge: 24, maxAge: 40, maxDistanceKm: FREE_MAX_DISTANCE_KM, intention: 'todas', interest: '' });
     setSettings(defaultSettings);
     setSwipes([]);
     setMatches([]);
@@ -666,6 +678,7 @@ export default function App() {
         displayName: nextUser.name,
         birthDate: nextUser.birthDate ?? birthDateForAge(nextUser.age),
         bio: nextUser.bio,
+          photoUrl: nextUser.photoUrl ?? null,
         occupation: nextUser.occupation,
         intention: nextUser.intention,
         interests: nextUser.interests,
@@ -870,8 +883,7 @@ export default function App() {
   const bottomTabs: Array<{ key: Tab; icon: string; label: string; badge?: number }> = [
     { key: 'discover', icon: '♥', label: 'Deslizar' },
     { key: 'explore', icon: '◎', label: 'Explorar' },
-    { key: 'likes', icon: '♡', label: 'Curtidas', badge: matches.length },
-    { key: 'chat', icon: '◌', label: 'Chat', badge: matches.reduce((total, match) => total + match.unread, 0) },
+    { key: 'likes', icon: '♡', label: 'Quem curtiu', badge: matches.reduce((total, match) => total + match.unread, 0) },
     { key: 'profile', icon: '●', label: 'Perfil' },
   ];
 
@@ -913,10 +925,10 @@ export default function App() {
       <Text style={styles.muted}>Idade {preferences.minAge}–{preferences.maxAge} · até {formatDistance(preferences.maxDistanceKm, settings.distanceUnit).replace(' de distância', '')}</Text>
       <View style={styles.row}>
         <Pressable style={styles.chipButton} onPress={() => selectDiscoverMode('nearby')}>
-          <Text>Até 50 km</Text>
+          <Text>Até 130 km</Text>
         </Pressable>
         <Pressable style={styles.chipButton} onPress={() => selectDiscoverMode('for-you')}>
-          <Text>Mundo todo</Text>
+          <Text>{premium ? 'Mundo todo' : '🔒 Mundo todo Plus'}</Text>
         </Pressable>
         <Pressable
           style={styles.chipButton}
@@ -1143,7 +1155,9 @@ export default function App() {
 
             {(tab === 'likes' || tab === 'chat') && (
               <>
-                <Text style={styles.pageTitle}>{tab === 'likes' ? 'Curtidas e matches' : 'Chat'}</Text>
+                <Text style={styles.pageTitle}>{tab === 'likes' ? 'Quem curtiu você' : 'Conversa'}</Text>
+                {tab==='likes' && (!premium ? (<View style={styles.card}><Text style={styles.sectionTitle}>🔒 Quem curtiu você é Plus/Premium</Text><Text style={styles.muted}>Assinantes veem quem curtiu antes do match. No grátis, você continua vendo matches e conversando.</Text><Pressable style={styles.primaryButton} onPress={()=>openPremium('plus')}><Text style={styles.primaryButtonText}>Ver Plus</Text></Pressable></View>) : whoLiked.length ? whoLiked.map(p=>(<Pressable key={p.id} style={styles.matchRow} onPress={()=>setDetailProfile(p)}><View style={[styles.miniAvatar,{backgroundColor:p.gradient[0]}]}><Text style={styles.miniInitials}>{initials(p.name)}</Text></View><View style={styles.flex}><Text style={styles.matchName}>{p.name}, {p.age}</Text><Text style={styles.muted}>Curtiu você · {p.location.city}</Text></View></Pressable>)) : <Text style={styles.muted}>Ninguém novo curtiu você ainda.</Text>)}
+                {tab==='likes' && <Text style={styles.sectionTitle}>Matches e conversas</Text>}
                 {matches.length === 0 ? (
                   <Text style={styles.muted}>
                     {isSupabaseMode
@@ -1227,6 +1241,8 @@ export default function App() {
                       <Text style={styles.muted}>{premium ? 'Premium ativo' : `${likesLeft} curtidas restantes hoje`}</Text>
                     </View>
                   </View>
+                  {user.photoUrl ? <Image source={{uri:user.photoUrl}} style={styles.profilePhoto} /> : null}
+                  <Pressable style={styles.secondaryButton} onPress={()=>void addProfilePhoto()}><Text style={styles.secondaryButtonText}>＋ Adicionar foto</Text></Pressable>
                   <Text style={styles.label}>Nome</Text>
                   <TextInput style={styles.input} value={user.name} onChangeText={(name) => setUser({ ...user, name })} />
                   <Text style={styles.label}>Idade</Text>
@@ -1236,7 +1252,7 @@ export default function App() {
                     value={String(user.age)}
                     onChangeText={(value) => setUser({ ...user, age: Number(value) || 18, birthDate: undefined })}
                   />
-                  <Text style={styles.label}>Bio</Text>
+                  <Text style={styles.label}>Bio (grátis)</Text>
                   <TextInput
                     style={[styles.input, styles.multiline]}
                     multiline
@@ -1522,6 +1538,7 @@ function createStyles(theme: AppTheme) {
     paddingHorizontal: 12, paddingVertical: 8,
   },
   viewProfileText: { color: theme.colors.primaryDark, fontWeight: '900', fontSize: 12 },
+  profilePhoto:{width:'100%',height:320,borderRadius:24,marginVertical:12},
   profileSummary: { flexDirection: 'row', alignItems: 'center', gap: 14, marginBottom: 6 },
   profileAvatar: { backgroundColor: theme.colors.primary, width: 64, height: 64, borderRadius: 32 },
   secondaryButton: {

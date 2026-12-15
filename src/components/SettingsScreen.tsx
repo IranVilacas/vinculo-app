@@ -389,31 +389,31 @@ export function SettingsScreen({
             <View style={[styles.divider, { backgroundColor: colors.border }]} />
             {stepper(
               'Distância máxima',
-              preferences.maxDistanceKm >= 1000
-                ? 'Mundo todo'
+              preferences.maxDistanceKm >= 1000 && premium
+                ? 'Mundo todo (Plus)'
                 : formatDistance(preferences.maxDistanceKm, settings.distanceUnit).replace(' de distância', ''),
               () =>
                 onChangePreferences({
                   ...preferences,
-                  maxDistanceKm: Math.max(5, (preferences.maxDistanceKm >= 1000 ? 200 : preferences.maxDistanceKm) - 5),
+                  maxDistanceKm: Math.max(5, (preferences.maxDistanceKm >= 1000 ? 130 : preferences.maxDistanceKm) - 5),
                 }),
               () =>
                 onChangePreferences({
                   ...preferences,
-                  maxDistanceKm: Math.min(200, (preferences.maxDistanceKm >= 1000 ? 195 : preferences.maxDistanceKm) + 5),
+                  maxDistanceKm: premium && preferences.maxDistanceKm>=130 ? 20000 : Math.min(130, (preferences.maxDistanceKm >= 1000 ? 125 : preferences.maxDistanceKm) + 5),
                 }),
             )}
             <View style={[styles.progressTrack, { backgroundColor: colors.cardMuted }]}>
               <View
                 style={[
                   styles.progressFill,
-                  { width: `${Math.min(100, Math.max(3, (Math.min(preferences.maxDistanceKm, 200) / 200) * 100))}%` },
+                  { width: `${Math.min(100, Math.max(3, (Math.min(preferences.maxDistanceKm, 130) / 130) * 100))}%` },
                 ]}
               />
             </View>
             {toggleRow(
               'Mostrar pessoas mais longe',
-              'Se os perfis acabarem, ampliar a busca além da distância escolhida.',
+              premium?'Plus/Premium: mundo todo.':'Grátis até 130 km. Mundo todo só Plus/Premium.',
               settings.expandDistance,
               (expandDistance) => {
                 patch({ expandDistance });
@@ -464,7 +464,7 @@ export function SettingsScreen({
               patch({ minPhotos: Math.max(0, settings.minPhotos - 1) }),
               () => patch({ minPhotos: Math.min(6, settings.minPhotos + 1) }),
             )}
-            {toggleRow('Somente perfis com bio', undefined, settings.requireBio, (requireBio) => patch({ requireBio }))}
+            {toggleRow('Somente perfis com bio (grátis)', undefined, settings.requireBio, (requireBio) => patch({ requireBio }))}
             {row(
               'Interesses',
               settings.selectedInterests.length ? settings.selectedInterests.join(', ') : 'Selecionar',

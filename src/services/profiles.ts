@@ -17,6 +17,7 @@ export interface UpsertProfileInput {
   location: LocationPlace;
   latitudeApprox?: number | null;
   longitudeApprox?: number | null;
+  photoUrl?: string | null;
 }
 
 function cleanList(values: string[] | undefined, maxItems = 30): string[] {
@@ -64,6 +65,8 @@ export async function upsertOwnProfile(input: UpsertProfileInput): Promise<Curre
       intention: input.intention,
       interests: cleanList(input.interests),
       location: input.location,
+      photoUrl: input.photoUrl ?? mockState.currentUser.photoUrl,
+      photoUrls: input.photoUrl ? [input.photoUrl] : mockState.currentUser.photoUrls,
     };
     return { ...mockState.currentUser };
   }
@@ -87,6 +90,7 @@ export async function upsertOwnProfile(input: UpsertProfileInput): Promise<Curre
         country: input.location.country,
         latitude_approx: input.latitudeApprox ?? null,
         longitude_approx: input.longitudeApprox ?? null,
+        photo_url: input.photoUrl ?? null,
       },
       { onConflict: 'id' },
     )

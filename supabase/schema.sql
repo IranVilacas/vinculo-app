@@ -39,6 +39,7 @@ create table if not exists public.profiles (
 );
 
 alter table public.profiles add column if not exists prompts text[] not null default '{}';
+alter table public.profiles add column if not exists photo_url text;
 
 create table if not exists public.preferences (
   user_id uuid primary key references public.profiles(id) on delete cascade,
@@ -198,11 +199,11 @@ revoke all on public.profiles, public.preferences, public.swipes, public.matches
 grant select on public.profiles to authenticated;
 grant insert (
   id, display_name, birth_date, bio, occupation, intention, interests, values,
-  prompts, city, state, country, latitude_approx, longitude_approx
+  prompts, city, state, country, latitude_approx, longitude_approx, photo_url
 ) on public.profiles to authenticated;
 grant update (
   display_name, birth_date, bio, occupation, intention, interests, values,
-  prompts, city, state, country, latitude_approx, longitude_approx, is_active
+  prompts, city, state, country, latitude_approx, longitude_approx, photo_url, is_active
 ) on public.profiles to authenticated;
 
 grant select, insert, update on public.preferences to authenticated;
@@ -305,7 +306,7 @@ create policy "reports_insert_own" on public.reports
 create or replace function public.get_discovery_profiles(
   p_min_age integer default 18,
   p_max_age integer default 99,
-  p_max_distance_km integer default 50,
+  p_max_distance_km integer default 130,
   p_intention text default 'todas',
   p_interest text default '',
   p_city text default null,
@@ -327,7 +328,8 @@ returns table (
   state text,
   country text,
   distance_km numeric,
-  is_adult_verified boolean
+  is_adult_verified boolean,
+  photo_url text
 )
 language plpgsql
 security definer
@@ -364,6 +366,8 @@ begin
   if v_has_manual_location and not v_is_premium then
     raise exception 'premium_required';
   end if;
+  -- Grátis até 130 km; mundo todo só Plus/Premium.
+  if not v_is_premium then p_max_distance_km := least(coalesce(p_max_distance_km,130),130); end if;
 
   return query
   select
@@ -389,7 +393,8 @@ begin
         power(sin(radians(candidate.longitude_approx - v_lon) / 2), 2)
       )))::numeric, 1)
     end as distance_km,
-    candidate.is_adult_verified
+    candidate.is_adult_verified,
+    candidate.photo_url
   from public.profiles candidate
   where candidate.id <> v_user_id
     and candidate.is_active
@@ -651,6 +656,26 @@ begin
 end;
 $$;
 
+
+-- Quem curtiu você: somente assinante Plus/Premium ativo.
+create or replace function public.get_who_liked_me()
+returns table (id uuid,display_name text,age integer,bio text,occupation text,intention text,interests text[],"values" text[],prompts text[],city text,state text,country text,distance_km numeric,is_adult_verified boolean,photo_url text)
+language plpgsql security definer set search_path=public,pg_temp as $$
+declare v_user_id uuid:=auth.uid(); v_is_premium boolean:=false;
+begin
+ if v_user_id is null then raise exception 'auth_required'; end if;
+ select exists(select 1 from public.subscriptions s where s.user_id=v_user_id and s.status='active' and s.plan<>'free' and (s.current_period_end is null or s.current_period_end>now())) into v_is_premium;
+ if not v_is_premium then raise exception 'premium_required'; end if;
+ return query select p.id,p.display_name,extract(year from age(current_date,p.birth_date))::integer,p.bio,p.occupation,p.intention,p.interests,p.values,p.prompts,p.city,p.state,p.country,null::numeric,p.is_adult_verified,p.photo_url
+ from public.swipes sw join public.profiles p on p.id=sw.from_user_id
+ where sw.to_user_id=v_user_id and sw.action<>'pass' and p.is_active and p.is_adult_verified
+ and not exists(select 1 from public.matches m where m.user_a_id=least(v_user_id,p.id) and m.user_b_id=greatest(v_user_id,p.id) and m.status='active')
+ and not exists(select 1 from public.blocks b where (b.blocker_id=v_user_id and b.blocked_id=p.id) or (b.blocker_id=p.id and b.blocked_id=v_user_id))
+ order by sw.created_at desc limit 100;
+end; $$;
+
+revoke all on function public.get_who_liked_me() from public, anon;
+grant execute on function public.get_who_liked_me() to authenticated;
 revoke all on function public.get_discovery_profiles(integer, integer, integer, text, text, text, text, text, integer) from public, anon;
 revoke all on function public.record_swipe(uuid, text) from public, anon;
 revoke all on function public.get_my_matches() from public, anon;
@@ -678,6 +703,15 @@ exception
 end;
 $$;
 
--- Fotos ficam para a próxima fase: criar bucket privado "profile-photos",
--- políticas por pasta auth.uid(), URLs assinadas, moderação e remoção rápida.
--- Não crie bucket público para fotos de usuários.
+
+-- Bucket privado de fotos do perfil (upload preparado; moderação antes de produção).
+insert into storage.buckets (id,name,public) values ('profile-photos','profile-photos',false) on conflict (id) do nothing;
+drop policy if exists "profile photos own read" on storage.objects;
+drop policy if exists "profile photos own write" on storage.objects;
+drop policy if exists "profile photos own update" on storage.objects;
+drop policy if exists "profile photos own delete" on storage.objects;
+create policy "profile photos own read" on storage.objects for select to authenticated using (bucket_id='profile-photos' and (storage.foldername(name))[1]=auth.uid()::text);
+create policy "profile photos own write" on storage.objects for insert to authenticated with check (bucket_id='profile-photos' and (storage.foldername(name))[1]=auth.uid()::text);
+create policy "profile photos own update" on storage.objects for update to authenticated using (bucket_id='profile-photos' and (storage.foldername(name))[1]=auth.uid()::text);
+create policy "profile photos own delete" on storage.objects for delete to authenticated using (bucket_id='profile-photos' and (storage.foldername(name))[1]=auth.uid()::text);
+

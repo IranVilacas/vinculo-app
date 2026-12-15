@@ -53,3 +53,10 @@ export async function listDiscoveryProfiles(options: DiscoveryOptions): Promise<
   assertNoError(error, 'Não foi possível carregar perfis para descoberta.');
   return (data ?? []).map(discoveryRowToProfile);
 }
+
+export async function listWhoLikedMe(): Promise<Profile[]> {
+  if (!isSupabaseConfigured) return mockProfiles.filter((p)=>p.likesYou);
+  const {data,error}=await requireSupabase().rpc('get_who_liked_me');
+  assertNoError(error,'Quem curtiu você é recurso Plus/Premium.');
+  return (data??[]).map(discoveryRowToProfile);
+}

@@ -1,6 +1,10 @@
 import type { Match, Preferences, Profile, Subscription, Swipe, SwipeAction } from './types';
 
 export const FREE_DAILY_LIKE_LIMIT = 30;
+export const FREE_MAX_DISTANCE_KM = 130;
+export const WORLD_MAX_DISTANCE_KM = 20000;
+export function clampDistanceKm(distanceKm:number, premium:boolean){return premium?Math.min(distanceKm,WORLD_MAX_DISTANCE_KM):Math.min(distanceKm,FREE_MAX_DISTANCE_KM);}
+export function canSeeWhoLikedYou(subscription:Subscription){return isPremium(subscription);}
 
 export const PREMIUM_PLANS = [
   { id: 'daily', label: 'Diária', price: 'R$ 10,00', period: 'por 24 horas', badge: 'Para testar' },

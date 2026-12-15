@@ -51,6 +51,7 @@ export interface Profile {
   gradient: [string, string];
   prompts: string[];
   likesYou: boolean;
+  photoUrls?: string[];
   verifiedConcept: boolean;
   presentation: ProfilePresentation;
 }
@@ -68,6 +69,8 @@ export interface CurrentUser {
   prompts?: string[];
   location: LocationPlace;
   adultVerified?: boolean;
+  photoUrl?: string;
+  photoUrls?: string[];
 }
 
 export type PremiumTier = 'plus' | 'gold' | 'platinum';

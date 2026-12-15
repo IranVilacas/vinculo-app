@@ -20,6 +20,7 @@ export type ProfileRow = {
   interests: string[];
   values: string[];
   prompts: string[];
+  photo_url: string | null;
   city: string;
   state: string;
   country: string;
@@ -110,6 +111,7 @@ export type DiscoveryProfileRow = {
   country: string;
   distance_km: number | null;
   is_adult_verified: boolean;
+  photo_url?: string | null;
 };
 
 export type RecordSwipeRow = {
@@ -199,6 +201,7 @@ export type Database = {
         Args: Record<string, never>;
         Returns: MatchListRow[];
       };
+      get_who_liked_me: { Args: Record<string, never>; Returns: DiscoveryProfileRow[] };
       mark_messages_read: {
         Args: { p_match_id: string };
         Returns: number;

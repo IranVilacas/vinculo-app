@@ -176,3 +176,9 @@ describe('apresentação completa do perfil', () => {
     }
   });
 });
+
+import { clampDistanceKm, canSeeWhoLikedYou, FREE_MAX_DISTANCE_KM } from '../src/domain/logic';
+describe('regras Plus',()=>{
+ it('grátis até 130km, mundo todo só premium',()=>{expect(clampDistanceKm(20000,false)).toBe(FREE_MAX_DISTANCE_KM);expect(clampDistanceKm(20000,true)).toBe(20000);});
+ it('quem curtiu só premium',()=>{expect(canSeeWhoLikedYou(free)).toBe(false);expect(canSeeWhoLikedYou(premium)).toBe(true);});
+});

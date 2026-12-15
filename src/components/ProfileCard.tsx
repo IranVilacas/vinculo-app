@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, Animated, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
 import { compatibility, initials } from '../domain/logic';
 import { formatDistance } from '../domain/settings';
 import type { DistanceUnit, Profile, SwipeAction } from '../domain/types';
@@ -107,7 +107,7 @@ export function ProfileCard({ profile, currentInterests, distanceUnit = 'km', th
         <View style={styles.avatarRing}>
           <Text style={styles.initials}>{initials(profile.name)}</Text>
         </View>
-        <Text style={styles.panelLabel}>{panelLabels[photoIndex]}</Text>
+        {profile.photoUrls?.[photoIndex] ? <Image source={{uri:profile.photoUrls[photoIndex]}} style={styles.photoImage} /> : <Text style={styles.panelLabel}>{panelLabels[photoIndex]}</Text>}
       </View>
 
       <View style={styles.compatibility}>
@@ -203,6 +203,7 @@ function createStyles(theme: AppTheme) {
     backgroundColor: 'rgba(255,255,255,0.2)', borderWidth: 2, borderColor: 'rgba(255,255,255,0.72)',
   },
   initials: { color: theme.colors.white, fontSize: 76, fontWeight: '900' },
+  photoImage:{position:'absolute',top:0,left:0,right:0,bottom:0,width:'100%',height:'100%'},
   panelLabel: {
     marginTop: 14, color: theme.colors.text, fontWeight: '800',
     backgroundColor: panelBackground, borderRadius: 999,
