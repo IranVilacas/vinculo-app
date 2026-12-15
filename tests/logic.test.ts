@@ -66,3 +66,19 @@ describe('filtros e compatibilidade', () => {
     expect(score).toBeLessThanOrEqual(98);
   });
 });
+
+describe('apresentação completa do perfil', () => {
+  it('todos os perfis fictícios adultos têm seções de apresentação', () => {
+    expect(mockProfiles.length).toBeGreaterThan(0);
+    for (const profile of mockProfiles) {
+      expect(profile.age).toBeGreaterThanOrEqual(18);
+      expect(profile.presentation.lookingForLabel).toBeTruthy();
+      expect(profile.presentation.galleryLabels.length).toBeGreaterThanOrEqual(4);
+      expect(profile.presentation.education).toBeTruthy();
+      expect(profile.presentation.languages.length).toBeGreaterThan(0);
+      expect(profile.presentation.secretTalent).toBeTruthy();
+      expect(profile.presentation.music.title).toBeTruthy();
+      expect(profile.interests.length).toBeGreaterThan(6);
+    }
+  });
+});
