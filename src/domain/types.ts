@@ -32,6 +32,8 @@ export interface ProfilePresentation {
   drinking: string;
   smoking: string;
   socialMedia: string;
+  zodiac?: string;
+  pets?: string;
   music: ProfileMusic;
 }
 
@@ -63,12 +65,77 @@ export interface CurrentUser {
   location: LocationPlace;
 }
 
+export type PremiumTier = 'plus' | 'gold' | 'platinum';
+export type DistanceUnit = 'km' | 'mi';
+export type VisibilityMode = 'standard' | 'anonymous';
+export type AutoplayVideos = 'always' | 'wifi' | 'never';
+
+export interface PremiumPreferences {
+  lookingFor: string;
+  interestedIn: string;
+  zodiac: string;
+  educationLevel: string;
+  family: string;
+  communicationStyle: string;
+  loveLanguage: string;
+  pets: string;
+  drinking: string;
+  smoking: string;
+  physicalActivity: string;
+}
+
+export interface AppSettings {
+  premiumTier: PremiumTier;
+  superLikes: number;
+  boosts: number;
+  anonymousMode: boolean;
+  passportMode: boolean;
+  phoneVerified: boolean;
+  emailVerified: boolean;
+  connectedGoogle: boolean;
+  connectedApple: boolean;
+  expandDistance: boolean;
+  expandAge: boolean;
+  interestedIn: string;
+  minPhotos: number;
+  requireBio: boolean;
+  selectedInterests: string[];
+  selectedLanguages: string[];
+  premiumPreferences: PremiumPreferences;
+  visibility: VisibilityMode;
+  showProfile: boolean;
+  verifiedChatOnly: boolean;
+  blockContacts: boolean;
+  darkMode: boolean;
+  haptics: boolean;
+  autoplayVideos: AutoplayVideos;
+  photoDataSharing: boolean;
+  username: string;
+  modes: {
+    doubleDate: boolean;
+    group: boolean;
+    music: boolean;
+    astrology: boolean;
+  };
+  activeStatus: boolean;
+  notifications: boolean;
+  emailNotifications: boolean;
+  distanceUnit: DistanceUnit;
+}
+
 export interface Preferences {
   minAge: number;
   maxAge: number;
   maxDistanceKm: number;
   intention: Intention | 'todas';
   interest: string;
+  expandDistance?: boolean;
+  expandAge?: boolean;
+  minPhotos?: number;
+  requireBio?: boolean;
+  selectedInterests?: string[];
+  selectedLanguages?: string[];
+  premiumPreferences?: Partial<PremiumPreferences>;
 }
 
 export type SwipeAction = 'like' | 'pass' | 'super';
@@ -100,6 +167,7 @@ export type PlanId = 'free' | 'daily' | 'monthly' | 'annual';
 
 export interface Subscription {
   plan: PlanId;
+  tier?: PremiumTier;
   active: boolean;
   startedAt?: string;
   simulated: true;
