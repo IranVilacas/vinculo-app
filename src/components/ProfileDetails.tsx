@@ -1,12 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { compatibility, initials } from '../domain/logic';
-import type { Profile, SwipeAction } from '../domain/types';
-import { theme } from '../theme';
+import { formatDistance } from '../domain/settings';
+import type { DistanceUnit, Profile, SwipeAction } from '../domain/types';
+import { darkTheme, type AppTheme } from '../theme';
 
 interface Props {
   profile: Profile | null;
   currentInterests: string[];
+  distanceUnit?: DistanceUnit;
+  theme?: AppTheme;
   onClose: () => void;
   onSwipe: (action: SwipeAction, profile: Profile) => void;
   onMessage: (profile: Profile) => void;
@@ -14,13 +17,12 @@ interface Props {
   onBlock: (profile: Profile) => void;
 }
 
-function distanceLabel(distanceKm: number): string {
+function distanceLabel(distanceKm: number, unit: DistanceUnit): string {
   if (!Number.isFinite(distanceKm)) return 'Distância aproximada não informada';
-  if (distanceKm < 1) return 'Menos de 1 km de distância';
-  return `Aproximadamente ${Math.round(distanceKm)} km de distância`;
+  return `Aproximadamente ${formatDistance(distanceKm, unit).replace(/^a /, '')}`;
 }
 
-function InfoRow({ icon, label, value }: { icon: string; label: string; value?: string }) {
+function InfoRow({ icon, label, value, styles }: { icon: string; label: string; value?: string; styles: ReturnType<typeof createStyles> }) {
   if (!value) return null;
   return (
     <View style={styles.infoRow}>
@@ -33,7 +35,7 @@ function InfoRow({ icon, label, value }: { icon: string; label: string; value?: 
   );
 }
 
-function Section({ icon, title, children }: { icon: string; title: string; children: React.ReactNode }) {
+function Section({ icon, title, children, styles }: { icon: string; title: string; children: React.ReactNode; styles: ReturnType<typeof createStyles> }) {
   return (
     <View style={styles.section}>
       <Text style={styles.sectionTitle}>{icon}  {title}</Text>
@@ -45,12 +47,15 @@ function Section({ icon, title, children }: { icon: string; title: string; child
 export function ProfileDetails({
   profile,
   currentInterests,
+  distanceUnit = 'km',
+  theme = darkTheme,
   onClose,
   onSwipe,
   onMessage,
   onReport,
   onBlock,
 }: Props) {
+  const styles = createStyles(theme);
   const [galleryIndex, setGalleryIndex] = useState(0);
   const [showAllInterests, setShowAllInterests] = useState(false);
 
@@ -126,7 +131,7 @@ export function ProfileDetails({
             </View>
           </View>
 
-          <Section icon="⌕" title="Tô procurando">
+          <Section styles={styles} icon="⌕" title="Tô procurando">
             <Text style={styles.lookingFor}>{presentation.lookingForLabel}</Text>
             <View style={styles.chipRow}>
               <Text style={styles.darkChip}>{presentation.lookingForChip}</Text>
@@ -136,53 +141,53 @@ export function ProfileDetails({
             </View>
           </Section>
 
-          <Section icon="❝" title="Sobre mim">
+          <Section styles={styles} icon="❝" title="Sobre mim">
             <Text style={styles.bodyText}>{profile.bio}</Text>
             {profile.prompts.map((prompt) => (
               <Text key={prompt} style={styles.promptText}>“{prompt}”</Text>
             ))}
           </Section>
 
-          <Section icon="▣" title="Informações básicas">
-            <InfoRow icon="⌖" label="Distância" value={distanceLabel(profile.distanceKm)} />
-            <InfoRow
+          <Section styles={styles} icon="▣" title="Informações básicas">
+            <InfoRow styles={styles} icon="⌖" label="Distância" value={distanceLabel(profile.distanceKm, distanceUnit)} />
+            <InfoRow styles={styles}
               icon="↕"
               label="Altura"
               value={presentation.heightCm ? `${presentation.heightCm} cm` : undefined}
             />
-            <InfoRow icon="▤" label="Ocupação" value={profile.occupation} />
-            <InfoRow icon="🎓" label="Formação" value={presentation.education} />
-            <InfoRow
+            <InfoRow styles={styles} icon="▤" label="Ocupação" value={profile.occupation} />
+            <InfoRow styles={styles} icon="🎓" label="Formação" value={presentation.education} />
+            <InfoRow styles={styles}
               icon="⌂"
               label="Cidade"
               value={[profile.location.city, profile.location.state, profile.location.country]
                 .filter(Boolean)
                 .join(', ')}
             />
-            <InfoRow icon="◎" label="Pronomes" value={presentation.pronouns} />
-            <InfoRow icon="♡" label="Orientação" value={presentation.orientation} />
-            <InfoRow icon="文" label="Idiomas" value={presentation.languages.join(', ')} />
+            <InfoRow styles={styles} icon="◎" label="Pronomes" value={presentation.pronouns} />
+            <InfoRow styles={styles} icon="♡" label="Orientação" value={presentation.orientation} />
+            <InfoRow styles={styles} icon="文" label="Idiomas" value={presentation.languages.join(', ')} />
           </Section>
 
-          <Section icon="❝" title="Meu talento secreto é...">
+          <Section styles={styles} icon="❝" title="Meu talento secreto é...">
             <Text style={styles.secretTalent}>{presentation.secretTalent}</Text>
           </Section>
 
-          <Section icon="▦" title="Mais sobre mim">
-            <InfoRow icon="⌂" label="Família" value={presentation.family} />
-            <InfoRow icon="♡" label="Linguagem do amor" value={presentation.loveLanguage} />
-            <InfoRow icon="🎓" label="Formação" value={presentation.educationLevel} />
-            <InfoRow icon="◌" label="Estilo de comunicação" value={presentation.communicationStyle} />
+          <Section styles={styles} icon="▦" title="Mais sobre mim">
+            <InfoRow styles={styles} icon="⌂" label="Família" value={presentation.family} />
+            <InfoRow styles={styles} icon="♡" label="Linguagem do amor" value={presentation.loveLanguage} />
+            <InfoRow styles={styles} icon="🎓" label="Formação" value={presentation.educationLevel} />
+            <InfoRow styles={styles} icon="◌" label="Estilo de comunicação" value={presentation.communicationStyle} />
           </Section>
 
-          <Section icon="▦" title="Estilo de vida">
-            <InfoRow icon="🏃" label="Atividade física" value={presentation.physicalActivity} />
-            <InfoRow icon="◍" label="Bebida" value={presentation.drinking} />
-            <InfoRow icon="○" label="Você fuma?" value={presentation.smoking} />
-            <InfoRow icon="@" label="Redes sociais" value={presentation.socialMedia} />
+          <Section styles={styles} icon="▦" title="Estilo de vida">
+            <InfoRow styles={styles} icon="🏃" label="Atividade física" value={presentation.physicalActivity} />
+            <InfoRow styles={styles} icon="◍" label="Bebida" value={presentation.drinking} />
+            <InfoRow styles={styles} icon="○" label="Você fuma?" value={presentation.smoking} />
+            <InfoRow styles={styles} icon="@" label="Redes sociais" value={presentation.socialMedia} />
           </Section>
 
-          <Section icon="✦" title="Interesses">
+          <Section styles={styles} icon="✦" title="Interesses">
             <View style={styles.chipRow}>
               {visibleInterests.map((interest) => (
                 <Text key={interest} style={styles.darkChip}>{interest}</Text>
@@ -202,7 +207,7 @@ export function ProfileDetails({
             )}
           </Section>
 
-          <Section icon="♪" title="Minha música">
+          <Section styles={styles} icon="♪" title="Minha música">
             <View style={styles.musicRow}>
               <View style={[styles.musicCover, { backgroundColor: profile.gradient[0] }]}>
                 <Text style={styles.musicPlay}>▶</Text>
@@ -264,8 +269,9 @@ export function ProfileDetails({
   );
 }
 
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#050505' },
+function createStyles(theme: AppTheme) {
+  return StyleSheet.create({
+  screen: { flex: 1, backgroundColor: theme.colors.background },
   flex: { flex: 1 },
   header: {
     minHeight: 82,
@@ -275,18 +281,22 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 14,
-    backgroundColor: '#050505',
+    backgroundColor: theme.colors.background,
+    borderBottomWidth: 1,
+    borderBottomColor: theme.colors.border,
   },
-  headerName: { flex: 1, color: theme.colors.white, fontSize: 34, lineHeight: 40, fontWeight: '900' },
+  headerName: { flex: 1, color: theme.colors.text, fontSize: 34, lineHeight: 40, fontWeight: '900' },
   closeButton: {
     width: 54,
     height: 54,
     borderRadius: 27,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: theme.colors.white,
+    backgroundColor: theme.colors.surfaceMuted,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
   },
-  closeText: { color: '#050505', fontSize: 28, fontWeight: '900' },
+  closeText: { color: theme.colors.text, fontSize: 28, fontWeight: '900' },
   content: { paddingHorizontal: 12, paddingBottom: 132, gap: 14 },
   gallery: {
     height: 540,
@@ -347,19 +357,23 @@ const styles = StyleSheet.create({
   },
   compatibilityText: { color: theme.colors.white, fontWeight: '900' },
   section: {
-    backgroundColor: '#211d1d',
+    backgroundColor: theme.colors.surface,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
     borderRadius: 26,
     padding: 20,
     gap: 12,
   },
-  sectionTitle: { color: '#d6d3d1', fontSize: 18, fontWeight: '900' },
-  lookingFor: { color: theme.colors.white, fontSize: 27, lineHeight: 33, fontWeight: '900' },
-  bodyText: { color: theme.colors.white, fontSize: 18, lineHeight: 27 },
-  promptText: { color: '#e7e5e4', fontSize: 16, lineHeight: 23, fontStyle: 'italic' },
+  sectionTitle: { color: theme.colors.muted, fontSize: 18, fontWeight: '900' },
+  lookingFor: { color: theme.colors.text, fontSize: 27, lineHeight: 33, fontWeight: '900' },
+  bodyText: { color: theme.colors.text, fontSize: 18, lineHeight: 27 },
+  promptText: { color: theme.colors.muted, fontSize: 16, lineHeight: 23, fontStyle: 'italic' },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 9 },
   darkChip: {
-    color: theme.colors.white,
-    backgroundColor: '#050505',
+    color: theme.colors.text,
+    backgroundColor: theme.colors.chipBackground,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
     borderRadius: 999,
     paddingHorizontal: 16,
     paddingVertical: 11,
@@ -373,18 +387,18 @@ const styles = StyleSheet.create({
     gap: 13,
     paddingVertical: 11,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255,255,255,0.13)',
+    borderBottomColor: theme.colors.border,
   },
-  infoIcon: { width: 28, color: '#d6d3d1', fontSize: 20, textAlign: 'center' },
-  infoLabel: { color: '#a8a29e', fontSize: 14, fontWeight: '700' },
-  infoValue: { color: theme.colors.white, fontSize: 18, lineHeight: 24, marginTop: 2 },
-  secretTalent: { color: theme.colors.white, fontSize: 30, lineHeight: 37, fontWeight: '900' },
+  infoIcon: { width: 28, color: theme.colors.muted, fontSize: 20, textAlign: 'center' },
+  infoLabel: { color: theme.colors.muted, fontSize: 14, fontWeight: '700' },
+  infoValue: { color: theme.colors.text, fontSize: 18, lineHeight: 24, marginTop: 2 },
+  secretTalent: { color: theme.colors.text, fontSize: 30, lineHeight: 37, fontWeight: '900' },
   expandButton: {
     alignSelf: 'center',
     paddingHorizontal: 18,
     paddingVertical: 10,
   },
-  expandText: { color: '#d6d3d1', fontSize: 16, fontWeight: '800' },
+  expandText: { color: theme.colors.primary, fontSize: 16, fontWeight: '800' },
   musicRow: { flexDirection: 'row', alignItems: 'center', gap: 16 },
   musicCover: {
     width: 92,
@@ -394,16 +408,16 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   musicPlay: { color: theme.colors.white, fontSize: 30, fontWeight: '900' },
-  musicTitle: { color: theme.colors.white, fontSize: 21, lineHeight: 26, fontWeight: '900' },
-  muted: { color: '#d6d3d1', fontSize: 16, lineHeight: 22, marginTop: 3 },
-  musicNote: { color: '#a8a29e', fontSize: 13, lineHeight: 18, marginTop: 5 },
+  musicTitle: { color: theme.colors.text, fontSize: 21, lineHeight: 26, fontWeight: '900' },
+  muted: { color: theme.colors.muted, fontSize: 16, lineHeight: 22, marginTop: 3 },
+  musicNote: { color: theme.colors.muted, fontSize: 13, lineHeight: 18, marginTop: 5 },
   safetyRow: {
     flexDirection: 'row',
     justifyContent: 'center',
     gap: 28,
     paddingVertical: 8,
   },
-  safetyLink: { color: '#fda4af', fontWeight: '800', padding: 8 },
+  safetyLink: { color: theme.colors.primaryDark, fontWeight: '800', padding: 8 },
   actions: {
     position: 'absolute',
     left: 0,
@@ -413,9 +427,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 34,
     paddingTop: 12,
     paddingBottom: 18,
-    backgroundColor: 'rgba(5,5,5,0.96)',
+    backgroundColor: theme.colors.background,
     borderTopWidth: 1,
-    borderTopColor: 'rgba(255,255,255,0.1)',
+    borderTopColor: theme.colors.border,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -424,15 +438,16 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#211d1d',
+    backgroundColor: theme.colors.surfaceMuted,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.16)',
+    borderColor: theme.colors.border,
   },
   actionSmall: { width: 56, height: 56 },
   actionLarge: { width: 72, height: 72 },
   actionText: { fontWeight: '900' },
-  passText: { color: theme.colors.white, fontSize: 43, lineHeight: 46 },
+  passText: { color: theme.colors.text, fontSize: 43, lineHeight: 46 },
   superText: { color: '#38bdf8', fontSize: 29 },
   likeText: { color: '#fb2c55', fontSize: 35 },
   messageText: { color: '#a78bfa', fontSize: 25, transform: [{ rotate: '-8deg' }] },
-});
+  });
+}
