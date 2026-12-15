@@ -203,13 +203,20 @@ const extraInterests = [
   'natureza', 'arte', 'humor', 'planos de domingo', 'conversa profunda',
 ];
 
+const zodiacSigns = ['Áries', 'Touro', 'Gêmeos', 'Câncer', 'Leão', 'Virgem', 'Libra', 'Escorpião', 'Sagitário', 'Capricórnio'];
+const petPreferences = ['Tenho cachorro', 'Tenho gato', 'Amo pets', 'Não tenho pets', 'Quero ter pet'];
+
 export const mockProfiles: Profile[] = mockProfileBases.map((profile, index) => ({
   ...profile,
   interests: Array.from(new Set([
     ...profile.interests,
     ...extraInterests.slice(index % 4, (index % 4) + 6),
   ])),
-  presentation: presentationDetails[profile.id],
+  presentation: {
+    ...presentationDetails[profile.id],
+    zodiac: zodiacSigns[index % zodiacSigns.length],
+    pets: petPreferences[index % petPreferences.length],
+  },
 }));
 
 
