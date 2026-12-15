@@ -82,7 +82,7 @@ import {
 import { blockProfile, listBlockedProfileIds, reportProfile } from './src/services/safety';
 import { getOwnSubscription } from './src/services/subscriptions';
 import { listOwnSwipes, recordSwipe } from './src/services/swipes';
-import { getAppTheme, type AppTheme } from './src/theme';
+import { darkTheme, getAppTheme, type AppTheme } from './src/theme';
 
 const backendMode = getBackendMode();
 const isSupabaseMode = backendMode === 'supabase';
@@ -98,7 +98,7 @@ function errorText(error: unknown, fallback: string): string {
 }
 
 type Tab = 'discover' | 'explore' | 'likes' | 'chat' | 'profile' | 'safety' | 'settings';
-type DiscoverMode = 'for-you' | 'nearby' | 'premium';
+type DiscoverMode = 'for-you' | 'group' | 'double';
 
 export default function App() {
   const [authenticated, setAuthenticated] = useState(false);
@@ -122,6 +122,8 @@ export default function App() {
   const [matchProfile, setMatchProfile] = useState<Profile | null>(null);
   const [activeMatchId, setActiveMatchId] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
+  const [chatSearch, setChatSearch] = useState('');
+  const [likesFilter, setLikesFilter] = useState<'type'|'recent'|'distance'|'online'>('type');
   const [locationSearch, setLocationSearch] = useState('');
   const [locationStatus, setLocationStatus] = useState('Localização manual: Rio das Ostras, RJ, Brasil');
   const [discoverMode, setDiscoverMode] = useState<DiscoverMode>('for-you');
@@ -591,16 +593,11 @@ export default function App() {
 
   function selectDiscoverMode(mode: DiscoverMode) {
     setDiscoverMode(mode);
-    if (mode === 'nearby') {
-      setPreferences((previous) => ({ ...previous, maxDistanceKm: FREE_MAX_DISTANCE_KM }));
-      void useCurrentLocation();
-    }
     if (mode === 'for-you') {
-      setPreferences((previous) => ({ ...previous, maxDistanceKm: premium ? WORLD_MAX_DISTANCE_KM : FREE_MAX_DISTANCE_KM })); if(!premium) openPremium();
+      setPreferences((previous) => ({ ...previous, maxDistanceKm: premium ? WORLD_MAX_DISTANCE_KM : FREE_MAX_DISTANCE_KM }));
     }
-    if (mode === 'premium') {
-      setFiltersVisible(true);
-      if (!premium) openPremium();
+    if (mode === 'group' || mode === 'double') {
+      Alert.alert(mode === 'group' ? 'Rolês em grupo' : 'Encontro duplo', 'Modo social do Vínculo em preparação. Por enquanto, continue no Pra você com perfis individuais e verificação adulta.');
     }
   }
 
@@ -880,11 +877,14 @@ export default function App() {
     );
   }
 
+  const likedMeProfiles = premium ? whoLiked : (isSupabaseMode ? [] : mockProfiles.filter((profile) => profile.likesYou));
+  const likedMeCount = premium ? whoLiked.length : (isSupabaseMode ? 3 : likedMeProfiles.length);
   const bottomTabs: Array<{ key: Tab; icon: string; label: string; badge?: number }> = [
-    { key: 'discover', icon: '♥', label: 'Deslizar' },
+    { key: 'discover', icon: '♨', label: 'Deslizar' },
     { key: 'explore', icon: '◎', label: 'Explorar' },
-    { key: 'likes', icon: '♡', label: 'Quem curtiu', badge: matches.reduce((total, match) => total + match.unread, 0) },
-    { key: 'profile', icon: '●', label: 'Perfil' },
+    { key: 'likes', icon: '♡', label: 'Curtidas', badge: likedMeCount },
+    { key: 'chat', icon: '◌', label: 'Chat', badge: matches.reduce((total, match) => total + match.unread, 0) },
+    { key: 'profile', icon: initials(user.name), label: 'Perfil' },
   ];
 
   const filterPanel = (
@@ -924,10 +924,10 @@ export default function App() {
 
       <Text style={styles.muted}>Idade {preferences.minAge}–{preferences.maxAge} · até {formatDistance(preferences.maxDistanceKm, settings.distanceUnit).replace(' de distância', '')}</Text>
       <View style={styles.row}>
-        <Pressable style={styles.chipButton} onPress={() => selectDiscoverMode('nearby')}>
+        <Pressable style={styles.chipButton} onPress={() => { setPreferences((previous) => ({ ...previous, maxDistanceKm: FREE_MAX_DISTANCE_KM })); void useCurrentLocation(); }}>
           <Text>Até 130 km</Text>
         </Pressable>
-        <Pressable style={styles.chipButton} onPress={() => selectDiscoverMode('for-you')}>
+        <Pressable style={styles.chipButton} onPress={() => { if (!premium) { openPremium('plus'); return; } setPreferences((previous) => ({ ...previous, maxDistanceKm: WORLD_MAX_DISTANCE_KM })); }}>
           <Text>{premium ? 'Mundo todo' : '🔒 Mundo todo Plus'}</Text>
         </Pressable>
         <Pressable
@@ -1030,8 +1030,8 @@ export default function App() {
             <View style={styles.modeTabs}>
               {([
                 ['for-you', 'Pra você'],
-                ['nearby', 'Perto de mim'],
-                ['premium', 'Premium'],
+                ['group', 'Rolês em grupo'],
+                ['double', 'Encontro duplo'],
               ] as Array<[DiscoverMode, string]>).map(([mode, label]) => (
                 <Pressable
                   key={mode}
@@ -1086,8 +1086,8 @@ export default function App() {
               <Pressable accessibilityRole="button" accessibilityLabel="Curtir" style={[styles.roundAction, styles.roundActionLarge]} onPress={() => handleSwipe('like')}>
                 <Text style={[styles.roundActionText, styles.likeText]}>♥</Text>
               </Pressable>
-              <Pressable accessibilityRole="button" accessibilityLabel="Mensagem" style={[styles.roundAction, styles.roundActionSmall]} onPress={() => messageCurrentProfile()}>
-                <Text style={[styles.roundActionText, styles.messageText]}>➤</Text>
+              <Pressable accessibilityRole="button" accessibilityLabel="Impulsionar com Plus" style={[styles.roundAction, styles.roundActionSmall]} onPress={() => openPremium('plus')}>
+                <Text style={[styles.roundActionText, styles.messageText]}>ϟ</Text>
               </Pressable>
             </View>
           )}
@@ -1101,7 +1101,7 @@ export default function App() {
           locationStatus={locationStatus}
           premium={premium}
           likesLeft={likesLeft}
-          theme={appTheme}
+          theme={darkTheme}
           onSelectCategory={setExploreCategoryId}
           onOpenDiscovery={(categoryId) => {
             setExploreCategoryId(categoryId);
@@ -1134,7 +1134,7 @@ export default function App() {
         />
       ) : (
         <>
-          <View style={styles.header}>
+          {tab === 'safety' && (<View style={styles.header}>
             <Text style={styles.headerLogo}>♥ Vínculo</Text>
             <View style={styles.headerActions}>
               <Pressable style={styles.premiumPill} onPress={() => openPremium()}>
@@ -1149,79 +1149,115 @@ export default function App() {
                 <Text style={styles.settingsButtonText}>⚙</Text>
               </Pressable>
             </View>
-          </View>
+          </View>)}
 
           <ScrollView contentContainerStyle={styles.content}>
 
-            {(tab === 'likes' || tab === 'chat') && (
+            {tab === 'likes' && (
               <>
-                <Text style={styles.pageTitle}>{tab === 'likes' ? 'Quem curtiu você' : 'Conversa'}</Text>
-                {tab==='likes' && (!premium ? (<View style={styles.card}><Text style={styles.sectionTitle}>🔒 Quem curtiu você é Plus/Premium</Text><Text style={styles.muted}>Assinantes veem quem curtiu antes do match. No grátis, você continua vendo matches e conversando.</Text><Pressable style={styles.primaryButton} onPress={()=>openPremium('plus')}><Text style={styles.primaryButtonText}>Ver Plus</Text></Pressable></View>) : whoLiked.length ? whoLiked.map(p=>(<Pressable key={p.id} style={styles.matchRow} onPress={()=>setDetailProfile(p)}><View style={[styles.miniAvatar,{backgroundColor:p.gradient[0]}]}><Text style={styles.miniInitials}>{initials(p.name)}</Text></View><View style={styles.flex}><Text style={styles.matchName}>{p.name}, {p.age}</Text><Text style={styles.muted}>Curtiu você · {p.location.city}</Text></View></Pressable>)) : <Text style={styles.muted}>Ninguém novo curtiu você ainda.</Text>)}
-                {tab==='likes' && <Text style={styles.sectionTitle}>Matches e conversas</Text>}
-                {matches.length === 0 ? (
-                  <Text style={styles.muted}>
-                    {isSupabaseMode
-                      ? 'Quando houver match mútuo, a conversa aparece aqui.'
-                      : 'Curta um perfil que também curtiu você para criar um match simulado.'}
-                  </Text>
-                ) : (
-                  matches.map((match) => {
-                    const profile = matchProfiles[match.profileId] ?? mockProfiles.find((item) => item.id === match.profileId);
-                    if (!profile) return null;
-                    const last = [...messages].reverse().find((message) => message.matchId === match.id);
+                <View style={styles.titleRow}>
+                  <Text style={styles.bigTitle}>Curtidas</Text>
+                  <View style={styles.countPill}><Text style={styles.countPillText}>{likedMeCount}</Text></View>
+                </View>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterChips}>
+                  {([['type','Seu tipo'],['recent','Mais recentes'],['distance','Distância'],['online','Online recentemente']] as const).map(([key,label]) => (
+                    <Pressable key={key} style={[styles.filterChip, likesFilter===key && styles.filterChipActive]} onPress={()=>setLikesFilter(key)}>
+                      <Text style={[styles.filterChipText, likesFilter===key && styles.filterChipTextActive]}>{label}</Text>
+                    </Pressable>
+                  ))}
+                </ScrollView>
+                {!premium ? (
+                  <>
+                    <View style={styles.likesGrid}>
+                      {(likedMeProfiles.length ? likedMeProfiles.slice(0,4) : [0,1,2,3]).map((item:any,index:number)=>(
+                        <Pressable key={item?.id ?? index} style={[styles.blurredCard,{backgroundColor:item?.gradient?.[index%2] ?? ['#7c8aa5','#b7c9d6','#5b7fa6','#d8a7b1'][index]}]} onPress={()=>openPremium('plus')}>
+                          <View style={styles.blurVeil} />
+                          <Text style={styles.blurredAge}>{item?.age ?? [33,30,29,31][index]}</Text>
+                          <Text style={styles.onlineText}>● Online recentemente</Text>
+                        </Pressable>
+                      ))}
+                    </View>
+                    <Pressable style={styles.whiteCta} onPress={()=>openPremium('plus')}><Text style={styles.whiteCtaText}>Conferir todas as curtidas</Text></Pressable>
+                    <Text style={styles.muted}>No grátis as curtidas ficam borradas. Com Vínculo Plus você vê quem curtiu você antes do match.</Text>
+                  </>
+                ) : whoLiked.length ? (
+                  <View style={styles.likesGrid}>
+                    {whoLiked.map((profile)=>(
+                      <Pressable key={profile.id} style={[styles.blurredCard,{backgroundColor:profile.gradient[0]}]} onPress={()=>setDetailProfile(profile)}>
+                        {profile.photoUrls?.[0] ? <Image source={{uri:profile.photoUrls[0]}} style={styles.cardPhoto} /> : <Text style={styles.cardInitials}>{initials(profile.name)}</Text>}
+                        <Text style={styles.blurredAge}>{profile.name}, {profile.age}</Text>
+                        <Text style={styles.onlineText}>{profile.location.city} · curtiu você</Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                ) : <Text style={styles.muted}>Ninguém novo curtiu você ainda.</Text>}
+              </>
+            )}
+
+            {tab === 'chat' && (
+              <>
+                <View style={styles.titleRow}>
+                  <Text style={styles.bigTitle}>Chat</Text>
+                  <View style={styles.row}>
+                    <Pressable style={styles.iconCircle} onPress={()=>setTab('safety')}><Text style={styles.iconCircleText}>♡</Text></Pressable>
+                    <Pressable style={styles.iconCircle} onPress={()=>openPremium('plus')}><Text style={styles.iconCircleText}>✦</Text></Pressable>
+                  </View>
+                </View>
+                <TextInput style={styles.searchInput} placeholder={`Buscar ${matches.length} matches`} placeholderTextColor={appTheme.colors.muted} value={chatSearch} onChangeText={setChatSearch} />
+                <Text style={styles.sectionTitle}>Iniciar chat</Text>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.startChatRow}>
+                  <Pressable style={styles.startChatItem} onPress={()=>setTab('likes')}>
+                    <View style={[styles.startChatCard,styles.startChatBlur]}><View style={styles.blurVeil} /></View>
+                    <Text style={styles.startChatName}>{likedMeCount} curtidas</Text>
+                  </Pressable>
+                  {matches.map((match)=>{
+                    const profile=matchProfiles[match.profileId] ?? mockProfiles.find((item)=>item.id===match.profileId);
+                    if(!profile) return null;
                     return (
-                      <Pressable
-                        key={match.id}
-                        style={styles.matchRow}
-                        onPress={() => {
-                          setActiveMatchId(match.id);
-                          setTab('chat');
-                        }}
-                      >
-                        <View style={[styles.miniAvatar, { backgroundColor: profile.gradient[0] }]}>
-                          <Text style={styles.miniInitials}>{initials(profile.name)}</Text>
+                      <Pressable key={match.id} style={styles.startChatItem} onPress={()=>setActiveMatchId(match.id)}>
+                        <View style={[styles.startChatCard,{backgroundColor:profile.gradient[0]}]}>
+                          {profile.photoUrls?.[0] ? <Image source={{uri:profile.photoUrls[0]}} style={styles.cardPhoto} /> : <Text style={styles.cardInitials}>{initials(profile.name)}</Text>}
+                          {match.unread>0 && <View style={styles.redDot} />}
+                        </View>
+                        <Text style={styles.startChatName} numberOfLines={1}>{profile.name}</Text>
+                      </Pressable>
+                    );
+                  })}
+                </ScrollView>
+                <Text style={styles.sectionTitle}>Mensagens</Text>
+                {matches.length===0 ? <Text style={styles.muted}>{isSupabaseMode ? 'Quando houver match mútuo, a conversa aparece aqui.' : 'Curta um perfil que também curtiu você para criar um match simulado.'}</Text> :
+                  matches.filter((match)=>{
+                    const profile=matchProfiles[match.profileId] ?? mockProfiles.find((item)=>item.id===match.profileId);
+                    return !chatSearch.trim() || profile?.name.toLowerCase().includes(chatSearch.trim().toLowerCase());
+                  }).map((match)=>{
+                    const profile=matchProfiles[match.profileId] ?? mockProfiles.find((item)=>item.id===match.profileId);
+                    if(!profile) return null;
+                    const last=[...messages].reverse().find((message)=>message.matchId===match.id);
+                    return (
+                      <Pressable key={match.id} style={styles.messageRow} onPress={()=>setActiveMatchId(match.id)}>
+                        <View style={[styles.miniAvatar,{backgroundColor:profile.gradient[0]}]}>
+                          {profile.photoUrls?.[0] ? <Image source={{uri:profile.photoUrls[0]}} style={styles.avatarPhoto} /> : <Text style={styles.miniInitials}>{initials(profile.name)}</Text>}
                         </View>
                         <View style={styles.flex}>
                           <Text style={styles.matchName}>{profile.name}</Text>
-                          <Text style={styles.muted}>{last?.text ?? 'Novo match'}</Text>
+                          <Text style={styles.muted} numberOfLines={1}>{last?.text ?? 'Novo match'}</Text>
                         </View>
-                        {match.unread > 0 && (
-                          <View style={styles.badge}><Text style={styles.badgeText}>{match.unread}</Text></View>
-                        )}
-                        <Pressable
-                          accessibilityRole="button"
-                          accessibilityLabel={`Ver apresentação de ${profile.name}`}
-                          style={styles.viewProfileButton}
-                          onPress={() => setDetailProfile(profile)}
-                        >
-                          <Text style={styles.viewProfileText}>Perfil</Text>
-                        </Pressable>
+                        {last?.sender==='them' && <View style={styles.turnPill}><Text style={styles.turnText}>Sua vez</Text></View>}
+                        {match.unread>0 && <View style={styles.badge}><Text style={styles.badgeText}>{match.unread}</Text></View>}
                       </Pressable>
                     );
-                  })
-                )}
-
-                {tab === 'chat' && activeMatchId && (
+                  })}
+                {activeMatchId && (
                   <View style={styles.chat}>
                     <Text style={styles.sectionTitle}>Conversa privada</Text>
-                    {messages
-                      .filter((message) => message.matchId === activeMatchId)
-                      .map((message) => (
-                        <View key={message.id} style={[styles.bubble, message.sender === 'me' ? styles.me : styles.them]}>
-                          <Text style={message.sender === 'me' ? styles.meText : styles.themText}>{message.text}</Text>
-                        </View>
-                      ))}
+                    {messages.filter((message)=>message.matchId===activeMatchId).map((message)=>(
+                      <View key={message.id} style={[styles.bubble,message.sender==='me'?styles.me:styles.them]}>
+                        <Text style={message.sender==='me'?styles.meText:styles.themText}>{message.text}</Text>
+                      </View>
+                    ))}
                     <View style={styles.row}>
-                      <TextInput
-                        style={[styles.input, styles.flex]}
-                        placeholder="Escreva com respeito..." placeholderTextColor={appTheme.colors.muted}
-                        value={draft}
-                        onChangeText={setDraft}
-                        onSubmitEditing={sendMessage}
-                      />
-                      <Pressable style={styles.smallButton} onPress={sendMessage}>
-                        <Text style={styles.smallButtonText}>Enviar</Text>
-                      </Pressable>
+                      <TextInput style={[styles.input,styles.flex]} placeholder="Escreva com respeito..." placeholderTextColor={appTheme.colors.muted} value={draft} onChangeText={setDraft} onSubmitEditing={sendMessage} />
+                      <Pressable style={styles.smallButton} onPress={sendMessage}><Text style={styles.smallButtonText}>Enviar</Text></Pressable>
                     </View>
                   </View>
                 )}
@@ -1230,19 +1266,57 @@ export default function App() {
 
             {tab === 'profile' && (
               <>
-                <Text style={styles.pageTitle}>Meu perfil</Text>
-                <View style={styles.card}>
-                  <View style={styles.profileSummary}>
-                    <View style={[styles.miniAvatar, styles.profileAvatar]}>
-                      <Text style={styles.miniInitials}>{initials(user.name)}</Text>
-                    </View>
-                    <View style={styles.flex}>
-                      <Text style={styles.matchName}>{user.name}, {user.age}</Text>
-                      <Text style={styles.muted}>{premium ? 'Premium ativo' : `${likesLeft} curtidas restantes hoje`}</Text>
-                    </View>
+                <View style={styles.profileTop}>
+                  <View style={styles.profileThumbStack}>
+                    {(user.photoUrls?.length ? user.photoUrls.slice(0,2) : [user.photoUrl]).map((uri,index)=> uri ? (
+                      <Image key={`${uri}-${index}`} source={{uri}} style={[styles.profileThumb,index===1 && styles.profileThumbBack]} />
+                    ) : (
+                      <View key={index} style={[styles.profileThumb,styles.profileThumbFallback,index===1 && styles.profileThumbBack]}><Text style={styles.miniInitials}>{initials(user.name)}</Text></View>
+                    ))}
                   </View>
-                  {user.photoUrl ? <Image source={{uri:user.photoUrl}} style={styles.profilePhoto} /> : null}
-                  <Pressable style={styles.secondaryButton} onPress={()=>void addProfilePhoto()}><Text style={styles.secondaryButtonText}>＋ Adicionar foto</Text></Pressable>
+                  <View style={styles.flex}>
+                    <Text style={styles.profileName}>{user.name}{user.adultVerified ? '  ✓' : ''}</Text>
+                    <Text style={styles.muted}>Pré-visualização de perfil</Text>
+                  </View>
+                  <Pressable style={styles.iconCircle} onPress={()=>openPremium('plus')}><Text style={styles.iconCircleText}>✦</Text></Pressable>
+                  <Pressable style={styles.iconCircle} onPress={()=>setTab('settings')}><Text style={styles.iconCircleText}>⚙</Text></Pressable>
+                </View>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterChips}>
+                  {[`⌂ ${user.location.city}`, user.occupation ? `▤ ${user.occupation}` : '▤ Adicionar ocupação', '✦ Mais informações', '♡ Estilo de vida', ...(user.interests.slice(0,3))].map((chip)=>(
+                    <View key={chip} style={styles.profileChip}><Text style={styles.profileChipText}>{chip}</Text></View>
+                  ))}
+                </ScrollView>
+                <Text style={styles.bigSection}>Minhas fotos</Text>
+                <View style={styles.photosCard}>
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.photosStrip}>
+                    {(user.photoUrls?.length ? user.photoUrls : user.photoUrl ? [user.photoUrl] : []).map((uri)=>(
+                      <Image key={uri} source={{uri}} style={styles.stripPhoto} />
+                    ))}
+                    {Array.from({length: Math.max(1, 6-(user.photoUrls?.length ?? (user.photoUrl?1:0)))}).map((_,index)=>(
+                      <Pressable key={index} style={styles.stripPhotoEmpty} onPress={()=>void addProfilePhoto()}><Text style={styles.stripPlus}>＋</Text></Pressable>
+                    ))}
+                  </ScrollView>
+                  <View style={styles.row}>
+                    <Text style={[styles.muted,styles.flex]}>Dica: adicione variedade às suas fotos</Text>
+                    <Pressable style={styles.whitePill} onPress={()=>void addProfilePhoto()}><Text style={styles.whitePillText}>Editar</Text></Pressable>
+                  </View>
+                </View>
+                <Text style={styles.bigSection}>Minhas perguntas</Text>
+                <View style={styles.promptGrid}>
+                  <View style={styles.promptCard}><Text style={styles.muted}>Sobre mim</Text><Text style={styles.promptAnswer}>{user.bio || 'Conte algo sobre você'}</Text></View>
+                  <View style={styles.promptCard}><Text style={styles.muted}>Meu talento secreto é...</Text><Text style={styles.promptAnswer}>{user.prompts?.[0] || 'Fazer você rir'}</Text></View>
+                </View>
+                <Pressable style={styles.plusBanner} onPress={()=>openPremium('plus')}>
+                  <Text style={styles.plusBannerTitle}>VÍNCULO <Text style={styles.plusBadge}>PLUS</Text></Text>
+                  <Text style={styles.plusBannerText}>{premium ? 'Plus ativo · mundo todo e quem curtiu você' : 'Curtidas ilimitadas, mundo todo e quem curtiu você'}</Text>
+                  <Text style={styles.plusArrow}>→</Text>
+                </Pressable>
+                <View style={styles.countersRow}>
+                  <Text style={styles.counterText}>★ {settings.superLikes} Super Curtir</Text>
+                  <Text style={styles.counterText}>ϟ {settings.boosts} Impulso</Text>
+                  <Pressable onPress={()=>openPremium('plus')}><Text style={styles.counterText}>♨ Assinaturas</Text></Pressable>
+                </View>
+                <View style={styles.card}>
                   <Text style={styles.label}>Nome</Text>
                   <TextInput style={styles.input} value={user.name} onChangeText={(name) => setUser({ ...user, name })} />
                   <Text style={styles.label}>Idade</Text>
@@ -1448,7 +1522,7 @@ function createStyles(theme: AppTheme) {
   tabText: { color: theme.colors.muted, fontWeight: '700' },
   tabActive: { color: theme.colors.primary },
 
-  discoverScreen: { flex: 1, paddingHorizontal: 10, paddingTop: 8, paddingBottom: 96, backgroundColor: theme.colors.background },
+  discoverScreen: { flex: 1, paddingHorizontal: 0, paddingTop: 0, paddingBottom: 82, backgroundColor: theme.colors.background },
   discoverTopBar: {
     position: 'absolute', top: 18, left: 18, right: 18, zIndex: 20,
     flexDirection: 'row', alignItems: 'center', gap: 10,
@@ -1485,7 +1559,7 @@ function createStyles(theme: AppTheme) {
   },
   closeButtonText: { fontSize: 25, lineHeight: 28, color: theme.colors.text, fontWeight: '700' },
   immersiveActions: {
-    position: 'absolute', left: 22, right: 22, bottom: 104, zIndex: 20,
+    position: 'absolute', left: 22, right: 22, bottom: 98, zIndex: 20,
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
   },
   roundAction: {
@@ -1563,5 +1637,63 @@ function createStyles(theme: AppTheme) {
   },
   activeCategoryText: { color: theme.colors.text, fontWeight: '800', flex: 1 },
   activeCategoryClear: { color: theme.colors.primary, fontWeight: '900' },
+  titleRow:{flexDirection:'row',alignItems:'center',gap:12,justifyContent:'space-between'},
+  bigTitle:{color:theme.colors.text,fontSize:42,lineHeight:48,fontWeight:'900'},
+  countPill:{backgroundColor:theme.colors.surfaceMuted,borderRadius:999,minWidth:38,height:38,alignItems:'center',justifyContent:'center',paddingHorizontal:10},
+  countPillText:{color:theme.colors.text,fontWeight:'900',fontSize:17},
+  filterChips:{gap:10,paddingVertical:4,paddingRight:18},
+  filterChip:{backgroundColor:theme.colors.surfaceMuted,borderRadius:999,paddingHorizontal:18,paddingVertical:12},
+  filterChipActive:{backgroundColor:theme.colors.text},
+  filterChipText:{color:theme.colors.text,fontWeight:'800',fontSize:16},
+  filterChipTextActive:{color:theme.colors.background},
+  likesGrid:{flexDirection:'row',flexWrap:'wrap',justifyContent:'space-between',rowGap:14},
+  blurredCard:{width:'48.5%',height:330,borderRadius:24,overflow:'hidden',justifyContent:'flex-end',padding:16},
+  blurVeil:{position:'absolute',left:0,right:0,top:0,bottom:0,backgroundColor:'rgba(255,255,255,0.42)'},
+  blurredAge:{color:'#fff',fontSize:30,fontWeight:'900',textShadowColor:'rgba(0,0,0,0.55)',textShadowOffset:{width:0,height:1},textShadowRadius:5},
+  onlineText:{color:'#fff',fontWeight:'800',marginTop:6,textShadowColor:'rgba(0,0,0,0.55)',textShadowOffset:{width:0,height:1},textShadowRadius:5},
+  cardPhoto:{position:'absolute',left:0,right:0,top:0,bottom:0,width:'100%',height:'100%'},
+  cardInitials:{color:'#fff',fontSize:64,fontWeight:'900',textAlign:'center',marginBottom:90},
+  whiteCta:{backgroundColor:'#fff',borderRadius:999,padding:18,alignItems:'center'},
+  whiteCtaText:{color:'#000',fontSize:18,fontWeight:'900'},
+  iconCircle:{width:52,height:52,borderRadius:26,alignItems:'center',justifyContent:'center',backgroundColor:theme.colors.surfaceMuted,borderWidth:1,borderColor:theme.colors.border},
+  iconCircleText:{color:theme.colors.text,fontSize:24,fontWeight:'900'},
+  searchInput:{backgroundColor:theme.colors.surfaceMuted,borderRadius:999,paddingHorizontal:20,paddingVertical:16,color:theme.colors.text,fontSize:17},
+  startChatRow:{gap:14,paddingRight:18},
+  startChatItem:{width:118,gap:8},
+  startChatCard:{width:118,height:158,borderRadius:22,overflow:'hidden',alignItems:'center',justifyContent:'center'},
+  startChatBlur:{backgroundColor:'#9db4c6',borderWidth:3,borderColor:'#fbbf24'},
+  startChatName:{color:theme.colors.text,fontWeight:'900',fontSize:16},
+  redDot:{position:'absolute',right:10,top:10,width:18,height:18,borderRadius:9,backgroundColor:'#fb2c55'},
+  messageRow:{flexDirection:'row',alignItems:'center',gap:14,paddingVertical:14,borderBottomWidth:1,borderBottomColor:theme.colors.border},
+  avatarPhoto:{width:56,height:56,borderRadius:28},
+  turnPill:{backgroundColor:'#fff',borderRadius:999,paddingHorizontal:13,paddingVertical:7},
+  turnText:{color:'#000',fontWeight:'900'},
+  profileTop:{flexDirection:'row',alignItems:'center',gap:12},
+  profileThumbStack:{width:86,height:76},
+  profileThumb:{position:'absolute',left:0,top:0,width:64,height:76,borderRadius:14,transform:[{rotate:'-4deg'}]},
+  profileThumbBack:{left:22,transform:[{rotate:'5deg'}]},
+  profileThumbFallback:{backgroundColor:theme.colors.primary,alignItems:'center',justifyContent:'center'},
+  profileName:{color:theme.colors.text,fontSize:30,fontWeight:'900'},
+  profileChip:{backgroundColor:theme.colors.surfaceMuted,borderRadius:999,paddingHorizontal:16,paddingVertical:11},
+  profileChipText:{color:theme.colors.text,fontWeight:'800'},
+  bigSection:{color:theme.colors.text,fontSize:30,fontWeight:'900',marginTop:8},
+  photosCard:{backgroundColor:theme.colors.surface,borderWidth:1,borderColor:theme.colors.border,borderRadius:26,padding:14,gap:14},
+  photosStrip:{gap:4},
+  stripPhoto:{width:92,height:128,borderRadius:14},
+  stripPhotoEmpty:{width:92,height:128,borderRadius:14,backgroundColor:theme.colors.surfaceMuted,alignItems:'center',justifyContent:'center'},
+  stripPlus:{color:theme.colors.muted,fontSize:34,fontWeight:'900'},
+  whitePill:{backgroundColor:'#fff',borderRadius:999,paddingHorizontal:24,paddingVertical:12},
+  whitePillText:{color:'#000',fontWeight:'900',fontSize:16},
+  promptGrid:{flexDirection:'row',gap:12},
+  promptCard:{flex:1,minHeight:190,backgroundColor:theme.colors.surface,borderWidth:1,borderColor:theme.colors.border,borderRadius:26,padding:18,gap:18},
+  promptAnswer:{color:theme.colors.text,fontSize:25,lineHeight:31,fontWeight:'900'},
+  plusBanner:{backgroundColor:'#7f1d2d',borderRadius:34,padding:20,gap:6},
+  plusBannerTitle:{color:'#fff',fontSize:28,fontWeight:'900'},
+  plusBadge:{backgroundColor:'#fb2c55',fontSize:14},
+  plusBannerText:{color:'#fff',fontSize:16,fontWeight:'700'},
+  plusArrow:{position:'absolute',right:22,top:28,color:'#fff',fontSize:30,fontWeight:'900'},
+  countersRow:{flexDirection:'row',justifyContent:'space-between',gap:10,backgroundColor:theme.colors.surface,borderWidth:1,borderColor:theme.colors.border,borderRadius:22,padding:16},
+  counterText:{color:theme.colors.text,fontWeight:'900'},
+
   });
 }

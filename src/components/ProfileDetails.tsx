@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { compatibility, initials } from '../domain/logic';
 import { formatDistance } from '../domain/settings';
 import type { DistanceUnit, Profile, SwipeAction } from '../domain/types';
@@ -117,13 +117,15 @@ export function ProfileDetails({
               style={[styles.galleryZone, styles.galleryZoneRight]}
               onPress={() => setGalleryIndex((current) => Math.min(galleryLabels.length - 1, current + 1))}
             />
-            <View style={styles.avatarWrap} pointerEvents="none">
-              <View style={styles.avatarRing}>
-                <Text style={styles.initials}>{initials(profile.name)}</Text>
+            {profile.photoUrls?.[galleryIndex] ? (
+              <Image source={{uri:profile.photoUrls[galleryIndex]}} style={styles.galleryPhoto} resizeMode="cover" />
+            ) : (
+              <View style={styles.avatarWrap} pointerEvents="none">
+                <View style={styles.avatarRing}><Text style={styles.initials}>{initials(profile.name)}</Text></View>
+                <Text style={styles.galleryLabel}>{galleryLabels[galleryIndex]}</Text>
+                <Text style={styles.fictionalNote}>Perfil fictício adulto · ilustração própria</Text>
               </View>
-              <Text style={styles.galleryLabel}>{galleryLabels[galleryIndex]}</Text>
-              <Text style={styles.fictionalNote}>Perfil fictício adulto · ilustração própria</Text>
-            </View>
+            )}
             <View style={styles.compatibilityBadge}>
               <Text style={styles.compatibilityText}>
                 {compatibility(currentInterests, profile)}% compatível
@@ -322,6 +324,7 @@ function createStyles(theme: AppTheme) {
   galleryZoneLeft: { left: 0 },
   galleryZoneRight: { right: 0 },
   avatarWrap: { alignItems: 'center', paddingHorizontal: 24 },
+  galleryPhoto:{position:'absolute',left:0,right:0,top:0,bottom:0,width:'100%',height:'100%'},
   avatarRing: {
     width: 196,
     height: 196,

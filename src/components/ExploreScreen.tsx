@@ -183,7 +183,7 @@ export function ExploreScreen({
           <>
             <Text style={styles.pageTitle}>Explorar</Text>
             <Text style={styles.subtitle}>
-              Escolha um clima e veja perfis fictícios compatíveis.
+              Conheça pessoas com intenções parecidas com as suas.
             </Text>
             <Text style={styles.location}>{locationStatus}</Text>
 
@@ -245,6 +245,7 @@ function createStyles(theme: AppTheme) {
     screen: { flex: 1, backgroundColor: colors.background },
     flex: { flex: 1 },
     topBar: {
+      display: 'none',
       minHeight: 64,
       paddingHorizontal: 18,
       paddingVertical: 10,
