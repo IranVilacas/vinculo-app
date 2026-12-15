@@ -1,4 +1,4 @@
-import type { CurrentUser, Message, Profile } from '../domain/types';
+import type { CurrentUser, Message, Profile, ProfilePresentation } from '../domain/types';
 
 export const currentUserMock: CurrentUser = {
   id: 'me',
@@ -10,7 +10,9 @@ export const currentUserMock: CurrentUser = {
   location: { city: 'Rio das Ostras', state: 'RJ', country: 'Brasil' },
 };
 
-export const mockProfiles: Profile[] = [
+type MockProfileBase = Omit<Profile, 'presentation'>;
+
+const mockProfileBases: MockProfileBase[] = [
   {
     id: 'mariana', name: 'Mariana', age: 29, occupation: 'Designer de produto',
     bio: 'Gosto de conversa sem pressa, café no fim da tarde e construir algo com calma e verdade.',
@@ -102,6 +104,114 @@ export const mockProfiles: Profile[] = [
     likesYou: true, verifiedConcept: true,
   },
 ];
+
+const presentationDetails: Record<string, ProfilePresentation> = {
+  mariana: {
+    lookingForLabel: 'Relacionamento sério', lookingForChip: 'Construir com calma',
+    galleryLabels: ['Retrato fictício', 'Praia', 'Trabalho criativo', 'Café e conversa'],
+    heightCm: 168, education: 'Design em universidade pública', pronouns: 'Ela/dela', languages: ['Português', 'Inglês'],
+    secretTalent: 'Transformar ideias soltas em planos bonitos', family: 'Quero construir uma família no futuro',
+    loveLanguage: 'Tempo de qualidade', educationLevel: 'Graduação completa', communicationStyle: 'Conversa aberta e respeitosa',
+    physicalActivity: 'Algumas vezes por semana', drinking: 'Socialmente', smoking: 'Não fumo', socialMedia: 'Uso com moderação',
+    music: { title: 'Maré Serena', artist: 'Artista fictícia', note: 'Conceito visual, sem áudio protegido.' },
+  },
+  camila: {
+    lookingForLabel: 'Relacionamento sério', lookingForChip: 'Parceria e presença',
+    galleryLabels: ['Retrato fictício', 'Livros', 'Viagem', 'Culinária'],
+    heightCm: 165, education: 'Pedagogia', pronouns: 'Ela/dela', languages: ['Português', 'Espanhol'],
+    secretTalent: 'Lembrar detalhes de boas histórias', family: 'Família é prioridade',
+    loveLanguage: 'Palavras de afirmação', educationLevel: 'Pós-graduação', communicationStyle: 'Direta, com carinho',
+    physicalActivity: 'Caminhadas regulares', drinking: 'Raramente', smoking: 'Não fumo', socialMedia: 'Prefiro conversar pessoalmente',
+    music: { title: 'Caderno de Viagem', artist: 'Banda fictícia', note: 'Conceito visual, sem áudio protegido.' },
+  },
+  beatriz: {
+    lookingForLabel: 'Conhecer com calma', lookingForChip: 'Sem pressa, com intenção',
+    galleryLabels: ['Retrato fictício', 'Trilha', 'Cinema', 'Tecnologia'],
+    heightCm: 170, education: 'Estatística', pronouns: 'Ela/dela', languages: ['Português', 'Inglês'],
+    secretTalent: 'Encontrar trilhas pouco conhecidas', family: 'Ainda estou decidindo',
+    loveLanguage: 'Atos de serviço', educationLevel: 'Graduação completa', communicationStyle: 'Observo primeiro, converso depois',
+    physicalActivity: 'Trilhas e corrida leve', drinking: 'Socialmente', smoking: 'Não fumo', socialMedia: 'Uso para fotografia',
+    music: { title: 'Horizonte Aberto', artist: 'Projeto fictício', note: 'Conceito visual, sem áudio protegido.' },
+  },
+  larissa: {
+    lookingForLabel: 'Relacionamento sério', lookingForChip: 'Reciprocidade',
+    galleryLabels: ['Retrato fictício', 'Mar', 'Família', 'Música'],
+    heightCm: 166, education: 'Enfermagem', pronouns: 'Ela/dela', languages: ['Português'],
+    secretTalent: 'Fazer qualquer ambiente ficar acolhedor', family: 'Quero uma relação estável',
+    loveLanguage: 'Toque e presença', educationLevel: 'Graduação completa', communicationStyle: 'Escuta antes de responder',
+    physicalActivity: 'Pilates', drinking: 'Não bebo', smoking: 'Não fumo', socialMedia: 'Uso pouco',
+    music: { title: 'Casa e Mar', artist: 'Voz fictícia', note: 'Conceito visual, sem áudio protegido.' },
+  },
+  ines: {
+    lookingForLabel: 'Relacionamento sério', lookingForChip: 'Projeto de vida',
+    galleryLabels: ['Retrato fictício', 'Lisboa', 'Arquitetura', 'Livros'],
+    heightCm: 172, education: 'Arquitetura e Urbanismo', pronouns: 'Ela/dela', languages: ['Português', 'Inglês', 'Espanhol'],
+    secretTalent: 'Desenhar mapas de memória', family: 'Aberta a construir família',
+    loveLanguage: 'Tempo de qualidade', educationLevel: 'Mestrado', communicationStyle: 'Profunda e bem-humorada',
+    physicalActivity: 'Ioga e caminhada', drinking: 'Socialmente', smoking: 'Não fumo', socialMedia: 'Portfólio e viagens',
+    music: { title: 'Rua de Pedra', artist: 'Duo fictício', note: 'Conceito visual, sem áudio protegido.' },
+  },
+  sofia: {
+    lookingForLabel: 'Relacionamento sério', lookingForChip: 'Intenção clara',
+    galleryLabels: ['Retrato fictício', 'Setup', 'Anime', 'Madri'],
+    heightCm: 169, education: 'Engenharia de Software', pronouns: 'Ela/dela', languages: ['Espanhol', 'Português', 'Inglês'],
+    secretTalent: 'Resolver bugs ouvindo trilha de anime', family: 'Conversar sobre o futuro com calma',
+    loveLanguage: 'Palavras de afirmação', educationLevel: 'Graduação completa', communicationStyle: 'Objetiva e gentil',
+    physicalActivity: 'Academia 3x por semana', drinking: 'Raramente', smoking: 'Não fumo', socialMedia: 'Comunidades de tecnologia',
+    music: { title: 'Código e Café', artist: 'Artista fictícia', note: 'Conceito visual, sem áudio protegido.' },
+  },
+  julia: {
+    lookingForLabel: 'Conhecer com calma', lookingForChip: 'Criar raízes',
+    galleryLabels: ['Retrato fictício', 'Cinema', 'Praia', 'Reportagem'],
+    heightCm: 167, education: 'Jornalismo', pronouns: 'Ela/dela', languages: ['Português', 'Inglês'],
+    secretTalent: 'Fazer perguntas que rendem boas conversas', family: 'Ainda não sei',
+    loveLanguage: 'Tempo de qualidade', educationLevel: 'Graduação completa', communicationStyle: 'Curiosa e espontânea',
+    physicalActivity: 'Dança', drinking: 'Socialmente', smoking: 'Não fumo', socialMedia: 'Uso para trabalho e cultura',
+    music: { title: 'Cidade em Movimento', artist: 'Banda fictícia', note: 'Conceito visual, sem áudio protegido.' },
+  },
+  fernanda: {
+    lookingForLabel: 'Relacionamento sério', lookingForChip: 'Paz e compromisso',
+    galleryLabels: ['Retrato fictício', 'Cozinha', 'Viagem', 'Família'],
+    heightCm: 164, education: 'Administração', pronouns: 'Ela/dela', languages: ['Português', 'Inglês'],
+    secretTalent: 'Criar receitas com o que tem na geladeira', family: 'Valorizo família e estabilidade',
+    loveLanguage: 'Atos de serviço', educationLevel: 'Pós-graduação', communicationStyle: 'Clara e acolhedora',
+    physicalActivity: 'Musculação leve', drinking: 'Socialmente', smoking: 'Não fumo', socialMedia: 'Uso para o negócio',
+    music: { title: 'Mesa Posta', artist: 'Voz fictícia', note: 'Conceito visual, sem áudio protegido.' },
+  },
+  akiko: {
+    lookingForLabel: 'Amizade primeiro', lookingForChip: 'Conhecer culturas',
+    galleryLabels: ['Retrato fictício', 'Ilustração', 'Café', 'Tóquio'],
+    heightCm: 160, education: 'Artes Visuais', pronouns: 'Ela/dela', languages: ['Japonês', 'Inglês', 'Português básico'],
+    secretTalent: 'Desenhar personagens em guardanapos', family: 'Prefiro conhecer com calma',
+    loveLanguage: 'Presentes simbólicos', educationLevel: 'Graduação completa', communicationStyle: 'Gentil e paciente',
+    physicalActivity: 'Alongamento e caminhada', drinking: 'Não bebo', smoking: 'Não fumo', socialMedia: 'Arte e ilustração',
+    music: { title: 'Papel e Chuva', artist: 'Projeto fictício', note: 'Conceito visual, sem áudio protegido.' },
+  },
+  clara: {
+    lookingForLabel: 'Relacionamento sério', lookingForChip: 'Parceria madura',
+    galleryLabels: ['Retrato fictício', 'Livros', 'Praia', 'Cinema'],
+    heightCm: 171, education: 'Psicologia', pronouns: 'Ela/dela', languages: ['Português', 'Inglês'],
+    secretTalent: 'Perceber quando alguém precisa de uma pausa', family: 'Quero construir com maturidade',
+    loveLanguage: 'Escuta e presença', educationLevel: 'Especialização', communicationStyle: 'Escuta ativa',
+    physicalActivity: 'Natação', drinking: 'Raramente', smoking: 'Não fumo', socialMedia: 'Uso com limites',
+    music: { title: 'Vínculo Calmo', artist: 'Duo fictício', note: 'Conceito visual, sem áudio protegido.' },
+  },
+};
+
+const extraInterests = [
+  'amor próprio', 'podcasts', 'cinema', 'comida de rua', 'tours gastronômicos',
+  'natureza', 'arte', 'humor', 'planos de domingo', 'conversa profunda',
+];
+
+export const mockProfiles: Profile[] = mockProfileBases.map((profile, index) => ({
+  ...profile,
+  interests: Array.from(new Set([
+    ...profile.interests,
+    ...extraInterests.slice(index % 4, (index % 4) + 6),
+  ])),
+  presentation: presentationDetails[profile.id],
+}));
+
 
 export const mockReplies = [
   'Oi! Gostei do seu perfil. O que você mais valoriza em uma relação séria?',
