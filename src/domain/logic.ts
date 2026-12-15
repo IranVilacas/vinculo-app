@@ -25,17 +25,29 @@ export function canLike(swipes: Swipe[], subscription: Subscription): boolean {
   return remainingLikes(swipes, subscription) > 0;
 }
 
+function includesValue(value: string | undefined, selected: string | undefined): boolean {
+  if (!selected || selected === 'Selecionar' || selected === 'Todas as pessoas') return true;
+  return !!value && value.toLowerCase().includes(selected.toLowerCase());
+}
+
 export function filterProfiles(
   profiles: Profile[],
   preferences: Preferences,
   seenProfileIds: Set<string>,
   blockedProfileIds: Set<string>,
 ): Profile[] {
+  const minAge = preferences.expandAge ? Math.max(18, preferences.minAge - 3) : preferences.minAge;
+  const maxAge = preferences.expandAge ? preferences.maxAge + 3 : preferences.maxAge;
+  const maxDistanceKm = preferences.expandDistance
+    ? Math.max(preferences.maxDistanceKm + 25, preferences.maxDistanceKm * 1.5)
+    : preferences.maxDistanceKm;
+  const premium = preferences.premiumPreferences ?? {};
+
   return profiles
     .filter((profile) => !seenProfileIds.has(profile.id))
     .filter((profile) => !blockedProfileIds.has(profile.id))
-    .filter((profile) => profile.age >= preferences.minAge && profile.age <= preferences.maxAge)
-    .filter((profile) => profile.distanceKm <= preferences.maxDistanceKm)
+    .filter((profile) => profile.age >= minAge && profile.age <= maxAge)
+    .filter((profile) => profile.distanceKm <= maxDistanceKm)
     .filter((profile) => preferences.intention === 'todas' || profile.intention === preferences.intention)
     .filter(
       (profile) =>
@@ -44,6 +56,32 @@ export function filterProfiles(
           interest.toLowerCase().includes(preferences.interest.toLowerCase()),
         ),
     )
+    .filter((profile) => profile.presentation.galleryLabels.length >= (preferences.minPhotos ?? 0))
+    .filter((profile) => !preferences.requireBio || profile.bio.trim().length > 0)
+    .filter(
+      (profile) =>
+        !preferences.selectedInterests?.length ||
+        preferences.selectedInterests.some((interest) =>
+          profile.interests.some((item) => item.toLowerCase() === interest.toLowerCase()),
+        ),
+    )
+    .filter(
+      (profile) =>
+        !preferences.selectedLanguages?.length ||
+        preferences.selectedLanguages.some((language) =>
+          profile.presentation.languages.some((item) => item.toLowerCase().includes(language.toLowerCase())),
+        ),
+    )
+    .filter((profile) => includesValue(profile.presentation.lookingForLabel, premium.lookingFor))
+    .filter((profile) => includesValue(profile.presentation.zodiac, premium.zodiac))
+    .filter((profile) => includesValue(profile.presentation.educationLevel, premium.educationLevel))
+    .filter((profile) => includesValue(profile.presentation.family, premium.family))
+    .filter((profile) => includesValue(profile.presentation.communicationStyle, premium.communicationStyle))
+    .filter((profile) => includesValue(profile.presentation.loveLanguage, premium.loveLanguage))
+    .filter((profile) => includesValue(profile.presentation.pets, premium.pets))
+    .filter((profile) => includesValue(profile.presentation.drinking, premium.drinking))
+    .filter((profile) => includesValue(profile.presentation.smoking, premium.smoking))
+    .filter((profile) => includesValue(profile.presentation.physicalActivity, premium.physicalActivity))
     .sort((a, b) => a.distanceKm - b.distanceKm);
 }
 
