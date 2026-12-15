@@ -1,0 +1,1 @@
+{"compilerOptions":{"allowImportingTsExtensions":false,"jsx":"react-native","moduleResolution":"bundler","noEmit":true,"strict":true,"types":["jest","react","react-native"]},"extends":"expo/tsconfig.base","include":["App.tsx","src/**/*.ts","src/**/*.tsx","tests/**/*.ts"]}
