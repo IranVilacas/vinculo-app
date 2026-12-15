@@ -1,18 +1,20 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Animated, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
 import { compatibility, initials } from '../domain/logic';
-import type { Profile, SwipeAction } from '../domain/types';
+import { formatDistance } from '../domain/settings';
+import type { DistanceUnit, Profile, SwipeAction } from '../domain/types';
 import { theme } from '../theme';
 
 interface Props {
   profile: Profile;
   currentInterests: string[];
+  distanceUnit?: DistanceUnit;
   onSwipe: (action: SwipeAction) => void;
   onOpenDetails: (profile: Profile) => void;
 }
 
 
-export function ProfileCard({ profile, currentInterests, onSwipe, onOpenDetails }: Props) {
+export function ProfileCard({ profile, currentInterests, distanceUnit = 'km', onSwipe, onOpenDetails }: Props) {
   const pan = useRef(new Animated.ValueXY()).current;
   const [photoIndex, setPhotoIndex] = useState(0);
 
@@ -133,7 +135,7 @@ export function ProfileCard({ profile, currentInterests, onSwipe, onOpenDetails 
           {profile.name} {profile.age}
           {profile.verifiedConcept ? '  ✓' : ''}
         </Text>
-        <Text style={styles.distance}>⌖ a {profile.distanceKm} km de distância</Text>
+        <Text style={styles.distance}>⌖ {formatDistance(profile.distanceKm, distanceUnit)}</Text>
         <Text style={styles.meta}>
           {profile.occupation} · {profile.location.city}, {profile.location.state} · {profile.location.country}
         </Text>
