@@ -3,7 +3,9 @@ import * as Location from 'expo-location';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
+  Linking,
   Pressable,
   SafeAreaView,
   ScrollView,
@@ -13,6 +15,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { AuthScreen } from './src/components/AuthScreen';
 import { MatchModal } from './src/components/MatchModal';
 import { PremiumModal } from './src/components/PremiumModal';
 import { ProfileCard } from './src/components/ProfileCard';
@@ -45,7 +48,17 @@ import type {
   Swipe,
   SwipeAction,
 } from './src/domain/types';
+import { maskEmail, maskPhone } from './src/domain/auth';
 import { getBackendMode } from './src/lib/supabase';
+import {
+  getCurrentAuthUser,
+  handleAuthCallbackUrl,
+  onAuthStateChange,
+  restoreMockSession,
+  signOut as signOutAuth,
+  type AuthResult,
+  type AuthUserSummary,
+} from './src/services/auth';
 import { getAppTheme, type AppTheme } from './src/theme';
 
 type Tab = 'discover' | 'explore' | 'likes' | 'chat' | 'profile' | 'safety' | 'settings';
@@ -53,6 +66,8 @@ type DiscoverMode = 'for-you' | 'nearby' | 'premium';
 
 export default function App() {
   const [authenticated, setAuthenticated] = useState(false);
+  const [authUser, setAuthUser] = useState<AuthUserSummary | null>(null);
+  const [authRestoring, setAuthRestoring] = useState(true);
   const [tab, setTab] = useState<Tab>('discover');
   const [user, setUser] = useState<CurrentUser>(currentUserMock);
   const [preferences, setPreferences] = useState<Preferences>({
@@ -134,6 +149,119 @@ export default function App() {
     if (!themeLoaded) return;
     AsyncStorage.setItem('vinculo.theme.darkMode.v1', String(settings.darkMode)).catch(() => undefined);
   }, [settings.darkMode, themeLoaded]);
+
+  function applyAuthenticated(result: AuthResult, profile?: { name: string; age: number }) {
+    setAuthUser(result.user);
+    setAuthenticated(true);
+    if (profile) setUser((previous) => ({ ...previous, id: result.user.id, name: profile.name, age: profile.age }));
+    else setUser((previous) => ({ ...previous, id: result.user.id }));
+    setSettings((previous) => ({
+      ...previous,
+      emailVerified: result.user.emailConfirmed,
+      phoneVerified: result.user.phoneConfirmed,
+    }));
+    if (result.source === 'mock') {
+      const method = result.method ?? (result.user.phone ? 'phone' : 'email');
+      const value = method === 'phone' ? result.user.phone : result.user.email;
+      if (value) {
+        AsyncStorage.setItem(
+          'vinculo.auth.mock.v1',
+          JSON.stringify({ method, value, name: profile?.name ?? user.name, age: profile?.age ?? user.age }),
+        ).catch(() => undefined);
+      }
+    }
+  }
+
+  useEffect(() => {
+    let active = true;
+    async function restoreAuth() {
+      try {
+        if (getBackendMode() === 'supabase') {
+          const initialUrl = await Linking.getInitialURL();
+          if (initialUrl) {
+            const callbackResult = await handleAuthCallbackUrl(initialUrl);
+            if (active && callbackResult) applyAuthenticated(callbackResult);
+          }
+          const current = await getCurrentAuthUser();
+          if (active && current) {
+            applyAuthenticated({
+              source: 'supabase',
+              user: current,
+              session: null,
+              needsEmailConfirmation: false,
+              needsPhoneConfirmation: false,
+              method: current.phoneConfirmed ? 'phone' : 'email',
+            });
+          }
+        } else {
+          const saved = await AsyncStorage.getItem('vinculo.auth.mock.v1');
+          if (active && saved) {
+            const parsed = JSON.parse(saved) as { method?: string; value?: string; name?: string; age?: number };
+            if ((parsed.method === 'email' || parsed.method === 'phone') && parsed.value) {
+              const result = restoreMockSession(
+                {
+                  method: parsed.method,
+                  value: parsed.value,
+                  masked: parsed.method === 'email' ? maskEmail(parsed.value) : maskPhone(parsed.value),
+                },
+                { displayName: parsed.name, age: parsed.age },
+              );
+              applyAuthenticated(result, {
+                name: parsed.name || currentUserMock.name,
+                age: parsed.age || currentUserMock.age,
+              });
+            }
+          }
+        }
+      } catch {
+        // Sessão inválida/expirada: volta para a tela de login sem travar o app.
+        if (active) {
+          setAuthenticated(false);
+          setAuthUser(null);
+        }
+      } finally {
+        if (active) setAuthRestoring(false);
+      }
+    }
+    void restoreAuth();
+
+    const unsubscribe = onAuthStateChange((event, session) => {
+      if (!active || getBackendMode() !== 'supabase') return;
+      if (event === 'SIGNED_OUT' || !session) {
+        setAuthenticated(false);
+        setAuthUser(null);
+        return;
+      }
+      void getCurrentAuthUser().then((current) => {
+        if (active && current) {
+          applyAuthenticated({
+            source: 'supabase',
+            user: current,
+            session,
+            needsEmailConfirmation: false,
+            needsPhoneConfirmation: false,
+            method: current.phoneConfirmed ? 'phone' : 'email',
+          });
+        }
+      });
+    });
+    const linkingSubscription = Linking.addEventListener('url', ({ url }) => {
+      void handleAuthCallbackUrl(url)
+        .then((result) => {
+          if (active && result) applyAuthenticated(result);
+        })
+        .catch((error: unknown) => {
+          Alert.alert('Link de confirmação', error instanceof Error ? error.message : 'Peça um novo código no app.');
+        });
+    });
+    return () => {
+      active = false;
+      unsubscribe();
+      linkingSubscription.remove();
+    };
+    // Restauração única na abertura; applyAuthenticated usa estado inicial do perfil mock.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   function openPremium(tier: PremiumTier = settings.premiumTier) {
     setPendingPremiumTier(tier);
@@ -222,7 +350,11 @@ export default function App() {
   }
 
   function signOut() {
+    void signOutAuth().catch(() => undefined);
+    AsyncStorage.removeItem('vinculo.auth.mock.v1').catch(() => undefined);
     setAuthenticated(false);
+    setAuthUser(null);
+    setSettings((previous) => ({ ...previous, emailVerified: false, phoneVerified: false }));
     setTab('discover');
     setDetailProfile(null);
     setPremiumVisible(false);
@@ -320,33 +452,28 @@ export default function App() {
     }, 900);
   }
 
-  if (!authenticated) {
+  if (authRestoring) {
     return (
       <SafeAreaView style={styles.auth}>
         <StatusBar style={settings.darkMode ? 'light' : 'dark'} />
         <Text style={styles.logo}>♥ Vínculo</Text>
-        <Text style={styles.authTitle}>Relacionamento sério, com intenção e respeito.</Text>
-        <Text style={styles.authText}>
-          MVP funcional com perfis fictícios adultos, match, chat simulado, Premium demonstrativo e
-          segurança desde o desenho do produto.
-          {'\n'}Modo de dados: {getBackendMode() === 'supabase' ? 'Supabase configurado' : 'mock local'}.
-        </Text>
-        <View style={styles.authCard}>
-          <Text style={styles.label}>Nome</Text>
-          <TextInput style={styles.input} value={user.name} onChangeText={(name) => setUser({ ...user, name })} />
-          <Text style={styles.label}>Idade</Text>
-          <TextInput
-            style={styles.input}
-            keyboardType="numeric"
-            value={String(user.age)}
-            onChangeText={(value) => setUser({ ...user, age: Number(value) || 18 })}
-          />
-          <Text style={styles.small}>Ao continuar, você confirma que tem 18 anos ou mais.</Text>
-          <Pressable style={styles.primaryButton} onPress={() => setAuthenticated(true)}>
-            <Text style={styles.primaryButtonText}>Entrar no MVP</Text>
-          </Pressable>
-        </View>
+        <ActivityIndicator color={appTheme.colors.primary} size="large" style={{ marginTop: 28 }} />
+        <Text style={styles.authText}>Verificando sua sessão...</Text>
       </SafeAreaView>
+    );
+  }
+
+  if (!authenticated) {
+    return (
+      <>
+        <StatusBar style={settings.darkMode ? 'light' : 'dark'} />
+        <AuthScreen
+          theme={appTheme}
+          initialName={user.name}
+          initialAge={user.age}
+          onAuthenticated={(result, profile) => applyAuthenticated(result, profile)}
+        />
+      </>
     );
   }
 
@@ -565,6 +692,8 @@ export default function App() {
           onOpenSafety={() => setTab('safety')}
           onSignOut={signOut}
           onDeleteAccount={deleteAccount}
+          accountEmailLabel={authUser?.email ? maskEmail(authUser.email) : 'Não informado'}
+          accountPhoneLabel={authUser?.phone ? maskPhone(authUser.phone) : 'Não informado'}
           theme={appTheme}
         />
       ) : (

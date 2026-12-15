@@ -6,7 +6,7 @@ MVP funcional em **React Native + Expo + TypeScript** para validar um aplicativo
 
 ## Funcionalidades
 
-- Autenticação simulada no mock e serviço de Auth por e-mail no Supabase.
+- Login/cadastro por **e-mail ou telefone** com código de confirmação de 6 dígitos, reenvio com cooldown de 60s, link de confirmação por e-mail, validação BR/internacional e erros em pt-BR. No mock o código é demonstrativo na tela; no Supabase vai por e-mail/SMS.
 - Edição de perfil, bio, idade, interesses e preferências.
 - Deck de perfis adultos com avatares por iniciais e gradientes.
 - Swipe por gesto e botões: passar, super curtir e curtir.
@@ -62,7 +62,7 @@ Siga o passo a passo completo em [`docs/supabase-setup.md`](docs/supabase-setup.
 
 1. Crie um projeto Supabase de desenvolvimento.
 2. Execute [`supabase/schema.sql`](supabase/schema.sql) no SQL Editor.
-3. Habilite Auth por e-mail.
+3. Habilite Auth por e-mail e telefone, template com `{{ .Token }}`, redirect `vinculo://auth/callback` e provedor SMS.
 4. Copie `.env.example` para `.env`.
 5. Preencha somente no seu computador:
 
@@ -91,7 +91,9 @@ src/domain/logic.ts             limite, filtros, compatibilidade e match
 src/lib/supabase.ts             cliente Supabase ou null em modo mock
 src/lib/supabaseConfig.ts       validação pura das variáveis públicas
 src/lib/database.types.ts       tipos das tabelas e RPCs
-src/services/auth.ts            cadastro, login, logout e sessão
+src/services/auth.ts            e-mail/telefone com código, link, logout e sessão
+src/domain/auth.ts              validação/normalização de e-mail, telefone e código
+src/components/AuthScreen.tsx   tela Entrar/Criar conta com confirmação
 src/services/profiles.ts        perfil próprio e preferências
 src/services/discovery.ts       descoberta por RPC ou mock
 src/services/swipes.ts          swipe, limite diário e match

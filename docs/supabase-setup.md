@@ -2,7 +2,7 @@
 
 Este guia prepara o backend real do MVP sem colocar segredos no código. Sem `.env`, o aplicativo continua em **modo mock** com perfis fictícios. Com URL e anon key válidas, a camada `src/services/` passa a usar Supabase Auth, Postgres, RPCs e Realtime.
 
-> A tela atual ainda demonstra parte do fluxo com estado local. A integração preparada aqui é a base de dados/serviços; a migração completa das telas para chamadas assíncronas deve ser feita e testada antes de usuários reais.
+> A tela de autenticação já usa e-mail ou telefone com código de confirmação. Sem `.env`, o código é demonstrativo e aparece na própria tela; nenhum e-mail/SMS real é enviado. Com Supabase configurado, o código/link é enviado pelo provedor. A migração completa das demais telas para chamadas assíncronas ainda deve ser testada antes de usuários reais.
 
 ## 1. Criar o projeto
 
@@ -44,17 +44,36 @@ Descoberta e swipe exigem `profiles.is_adult_verified = true`. O cliente não po
 
 Para produção, esse campo só deve virar `true` após um processo real e proporcional de verificação de idade/identidade, com revisão jurídica e de privacidade. Para o teste com dois usuários adultos conhecidos, um administrador pode marcar os perfis de teste pelo SQL Editor, como explicado no passo 7.
 
-## 3. Habilitar Auth por e-mail
+## 3. Habilitar Auth por e-mail e telefone com código
 
-1. Abra **Authentication > Providers** ou **Authentication > Sign In / Providers**, conforme a versão do painel.
-2. Habilite **Email**.
-3. Para o primeiro teste, decida se quer confirmação por e-mail:
-   - **Com confirmação:** mais próximo de produção; cada usuário precisa abrir o link recebido.
-   - **Sem confirmação:** mais rápido para teste fechado, mas não deve ser a configuração final sem análise de abuso/spam.
-4. Em **Authentication > URL Configuration**, configure as URLs de redirecionamento do ambiente de teste quando começar a usar links mágicos, recuperação de senha ou OAuth.
-5. Não habilite provedores sociais antes de definir privacidade, exclusão de conta e suporte.
+O fluxo do app é sem senha: **Entrar** ou **Criar conta** → e-mail **ou** telefone → código de 6 dígitos. No e-mail, a pessoa também pode tocar no link de confirmação.
 
-O serviço `src/services/auth.ts` já expõe cadastro, login, logout, sessão e observação de mudanças de autenticação.
+### E-mail (código + link)
+
+1. Abra **Authentication > Providers** ou **Authentication > Sign In / Providers**.
+2. Habilite **Email** e mantenha a confirmação de e-mail ativa para produção.
+3. Em **Authentication > Email Templates**, revise os modelos de confirmação/magic link em pt-BR e garanta que o código apareça no corpo com `{{ .Token }}`; sem isso, o usuário recebe só o link e não consegue digitar o código no app.
+4. Em **Authentication > URL Configuration**, adicione o redirect do app:
+   - `vinculo://auth/callback`
+   - URLs do Expo Go/desenvolvimento somente em projeto de teste, removendo antes de produção.
+5. O app chama `signInWithOtp({ email, options: { shouldCreateUser, emailRedirectTo: 'vinculo://auth/callback' } })` e confirma com `verifyOtp({ email, token, type: 'email' })`. O retorno do link é tratado por `handleAuthCallbackUrl()`.
+
+### Telefone (SMS OTP)
+
+1. Em **Authentication > Providers**, habilite **Phone**.
+2. Configure um provedor SMS suportado pelo Supabase (por exemplo Twilio, MessageBird ou Vonage) com as credenciais **somente no painel/servidor**, nunca no app ou no repositório.
+3. Revise o modelo do SMS em pt-BR, limite de envio e custo por mensagem. Teste primeiro com números da equipe.
+4. O app normaliza o número para E.164 (`+55DDD9XXXXXXXX` no Brasil; internacional exige `+` e código do país), chama `signInWithOtp({ phone, options: { shouldCreateUser, channel: 'sms' } })` e confirma com `verifyOtp({ phone, token, type: 'sms' })`.
+5. Sem provedor SMS configurado, o login por telefone real falha com mensagem em pt-BR; o modo mock continua funcionando localmente.
+
+### Sem duplicar conta e antiabuso
+
+- **Criar conta** usa `shouldCreateUser: true`; e-mail/telefone são únicos no Supabase Auth, então repetir o cadastro não cria uma segunda conta — o código passa a servir para entrar.
+- **Entrar** usa `shouldCreateUser: false`; identificador sem conta não cria conta nova sem querer.
+- A tela aplica cooldown de reenvio de 60 segundos, código de 6 dígitos, estados de carregamento e erros em pt-BR. Configure também os rate limits de e-mail/SMS no painel do Supabase.
+- Nunca peça código, senha ou documento ao usuário pelo chat/suporte. Código válido só é digitado no app.
+
+O serviço `src/services/auth.ts` expõe `requestAuthCode`, `resendAuthCode`, `verifyAuthCode`, `handleAuthCallbackUrl`, logout, sessão e observação de mudanças. A validação pura fica em `src/domain/auth.ts` e o mock local em `src/services/mockAuth.ts`.
 
 ## 4. Pegar URL e anon key com segurança
 
@@ -136,7 +155,7 @@ Arquivo principal: `src/lib/supabase.ts`.
 Serviços preparados:
 
 ```text
-src/services/auth.ts           cadastro, login, logout e sessão
+src/services/auth.ts           e-mail/telefone com código, link, logout e sessão
 src/services/profiles.ts       perfil próprio e preferências
 src/services/discovery.ts      descoberta por RPC ou mock
 src/services/swipes.ts         swipe validado e limite diário
@@ -150,8 +169,8 @@ src/services/safety.ts         denúncia e bloqueio
 
 Use dois e-mails que você controla e duas pessoas adultas reais de teste, ou duas contas suas claramente identificadas como teste. Não crie perfis falsos para enganar usuários reais.
 
-1. Cadastre o usuário A pelo fluxo de Auth ou pelo painel **Authentication > Users**.
-2. Cadastre o usuário B.
+1. Cadastre o usuário A pelo app usando e-mail ou telefone e confirme o código.
+2. Cadastre o usuário B pelo outro método, se possível, para testar e-mail e SMS.
 3. Para cada um, crie o perfil com o mesmo UUID do Auth. A camada de serviços faz isso com `upsertOwnProfile()` depois do login.
 4. Como ainda não há verificação adulta real, marque somente as contas de teste como verificadas no SQL Editor:
 
@@ -208,6 +227,8 @@ Quando implementar:
 
 ## 10. Checklist de segurança antes de usuários reais
 
+- [ ] E-mail com `{{ .Token }}`, redirect `vinculo://auth/callback` e provedor SMS testados.
+- [ ] Rate limits de OTP/SMS e cooldown de reenvio revisados.
 - [ ] RLS habilitado e testado com usuários A, B e C.
 - [ ] Nenhuma `service_role` no app, repositório ou prints.
 - [ ] Verificação adulta real definida com orientação jurídica.

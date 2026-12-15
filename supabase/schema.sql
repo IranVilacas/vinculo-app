@@ -8,6 +8,10 @@
 -- 2. Descoberta, swipe/match e leitura de mensagens passam por RPCs validadas.
 -- 3. Cliente não altera verificação adulta, assinatura ou status de denúncia.
 -- 4. Coordenadas aproximadas nunca são retornadas para outros usuários.
+-- 5. Login/cadastro é por Supabase Auth (e-mail ou telefone + OTP/link).
+--    E-mail/telefone únicos no Auth evitam conta duplicada; este schema não
+--    guarda código OTP, senha ou segredo de SMS. Configure templates,
+--    redirect vinculo://auth/callback e provedor SMS no painel do Supabase.
 
 create extension if not exists pgcrypto;
 

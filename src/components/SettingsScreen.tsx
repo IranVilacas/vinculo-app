@@ -36,6 +36,8 @@ interface Props {
   onOpenSafety: () => void;
   onSignOut: () => void;
   onDeleteAccount: () => void;
+  accountEmailLabel?: string;
+  accountPhoneLabel?: string;
   theme?: AppTheme;
 }
 
@@ -69,6 +71,8 @@ export function SettingsScreen({
   onOpenSafety,
   onSignOut,
   onDeleteAccount,
+  accountEmailLabel = 'Não informado',
+  accountPhoneLabel = 'Não informado',
   theme: providedTheme,
 }: Props) {
   const [selector, setSelector] = useState<SelectorState | null>(null);
@@ -327,14 +331,18 @@ export function SettingsScreen({
         {sectionTitle('Configurações de conta')}
         {card(
           <>
-            {row('Número de telefone', '+55 22 •••••-0000', () =>
-              info('Telefone fictício', 'Neste MVP o número é mascarado e fictício. Em produção, a verificação usaria código seguro e nunca exporia o número completo.'),
+            {row('Número de telefone', accountPhoneLabel, () =>
+              info('Telefone da conta', settings.phoneVerified ? 'Telefone confirmado por código. O número completo nunca é mostrado para outros usuários.' : 'Entre com telefone e confirme o código para verificar este número.'),
             )}
-            {toggleRow('Telefone verificado', 'Ajuda a proteger a conta e reduzir perfis falsos.', settings.phoneVerified, (phoneVerified) => patch({ phoneVerified }))}
-            {row('E-mail', 'usuario@exemplo.com', () =>
-              info('E-mail fictício', 'O endereço exibido é apenas demonstrativo e não pertence a uma conta real.'),
+            {row('Telefone verificado', settings.phoneVerified ? 'Sim ✓' : 'Não', () =>
+              info('Verificação de telefone', 'Este status só muda após confirmação por código SMS; ele não pode ser ligado manualmente.'),
             )}
-            {toggleRow('E-mail verificado', 'Confirmação demonstrativa da conta.', settings.emailVerified, (emailVerified) => patch({ emailVerified }))}
+            {row('E-mail', accountEmailLabel, () =>
+              info('E-mail da conta', settings.emailVerified ? 'E-mail confirmado por código/link. O endereço completo nunca é mostrado para outros usuários.' : 'Entre com e-mail e confirme o código/link para verificar este endereço.'),
+            )}
+            {row('E-mail verificado', settings.emailVerified ? 'Sim ✓' : 'Não', () =>
+              info('Verificação de e-mail', 'Este status só muda após confirmação por código ou link; ele não pode ser ligado manualmente.'),
+            )}
             {toggleRow('Conta Google conectada', 'Vínculo social simulado.', settings.connectedGoogle, (connectedGoogle) => patch({ connectedGoogle }))}
             {toggleRow('Conta Apple conectada', 'Vínculo social simulado.', settings.connectedApple, (connectedApple) => patch({ connectedApple }), true)}
           </>,

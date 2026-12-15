@@ -33,7 +33,7 @@ export const defaultSettings: AppSettings = {
   anonymousMode: false,
   passportMode: false,
   phoneVerified: false,
-  emailVerified: true,
+  emailVerified: false,
   connectedGoogle: false,
   connectedApple: false,
   expandDistance: false,

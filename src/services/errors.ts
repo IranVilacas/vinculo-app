@@ -8,14 +8,79 @@ export class ServiceError extends Error {
   }
 }
 
+const PORTUGUESE_ERROR_MESSAGES: Array<{ pattern: RegExp; message: string; code: string }> = [
+  {
+    pattern: /invalid login credentials|invalid credentials/i,
+    message: 'E-mail/telefone ou senha incorretos. Confira os dados e tente novamente.',
+    code: 'invalid_credentials',
+  },
+  {
+    pattern: /email not confirmed|phone not confirmed|not confirmed/i,
+    message: 'Confirme seu e-mail ou telefone com o código enviado antes de entrar.',
+    code: 'confirmation_required',
+  },
+  {
+    pattern: /user already registered|already registered|already exists|duplicate/i,
+    message: 'Já existe uma conta com estes dados. Use “Entrar” para receber um novo código.',
+    code: 'account_already_exists',
+  },
+  {
+    pattern: /signups not allowed|signup.*disabled|user not found|no user/i,
+    message: 'Não encontramos uma conta com estes dados. Confira ou crie uma conta.',
+    code: 'account_not_found',
+  },
+  {
+    pattern: /token.*expired|otp.*expired|expired.*token|invalid.*token|token.*invalid|invalid.*otp/i,
+    message: 'Código incorreto ou expirado. Confira o código mais recente ou peça outro.',
+    code: 'invalid_or_expired_code',
+  },
+  {
+    pattern: /rate limit|too many requests|over_email_send_rate_limit|over_sms_send_rate_limit|security purposes.*seconds/i,
+    message: 'Muitas tentativas em pouco tempo. Aguarde um pouco e tente novamente.',
+    code: 'rate_limited',
+  },
+  {
+    pattern: /invalid phone|phone.*invalid|sms.*not.*enabled|phone provider/i,
+    message: 'Não foi possível enviar o SMS. Confira o número com código do país e tente novamente.',
+    code: 'sms_unavailable',
+  },
+  {
+    pattern: /invalid email|email.*invalid/i,
+    message: 'Informe um e-mail válido, como nome@exemplo.com.',
+    code: 'invalid_email',
+  },
+  {
+    pattern: /password.*(short|weak|at least)/i,
+    message: 'A senha deve ter pelo menos 8 caracteres.',
+    code: 'weak_password',
+  },
+  {
+    pattern: /network|fetch failed|failed to fetch|timeout/i,
+    message: 'Sem conexão no momento. Verifique sua internet e tente novamente.',
+    code: 'network_error',
+  },
+];
+
+export function translateServiceErrorMessage(message: string, fallbackMessage: string): string {
+  const match = PORTUGUESE_ERROR_MESSAGES.find(({ pattern }) => pattern.test(message));
+  if (match) return match.message;
+  // Mensagens já em português dos nossos serviços são preservadas; textos crus
+  // do provedor em inglês não vazam para a interface.
+  return /[ãõçáéíóúâêôà]/i.test(message) ? message : fallbackMessage;
+}
+
 export function toServiceError(error: unknown, fallbackMessage: string): ServiceError {
   if (error instanceof ServiceError) return error;
 
   if (error && typeof error === 'object') {
-    const candidate = error as { message?: unknown; code?: unknown };
-    const message = typeof candidate.message === 'string' ? candidate.message : fallbackMessage;
-    const code = typeof candidate.code === 'string' ? candidate.code : 'service_error';
-    return new ServiceError(message, code);
+    const candidate = error as { message?: unknown; code?: unknown; name?: unknown };
+    const rawMessage = typeof candidate.message === 'string' ? candidate.message : fallbackMessage;
+    const known = PORTUGUESE_ERROR_MESSAGES.find(({ pattern }) => pattern.test(rawMessage));
+    const code =
+      typeof candidate.code === 'string' && candidate.code
+        ? candidate.code
+        : known?.code ?? 'service_error';
+    return new ServiceError(translateServiceErrorMessage(rawMessage, fallbackMessage), code);
   }
 
   return new ServiceError(fallbackMessage);
