@@ -48,6 +48,13 @@ export function profileRowToCurrentUser(row: ProfileRow): CurrentUser {
 }
 
 export function discoveryRowToProfile(row: DiscoveryProfileRow): Profile {
+  const lookingForLabel =
+    row.intention === 'relacionamento-serio'
+      ? 'Relacionamento sério'
+      : row.intention === 'amizade-primeiro'
+        ? 'Amizade primeiro'
+        : 'Conhecer com calma';
+
   return {
     id: row.id,
     name: row.display_name,
@@ -64,6 +71,27 @@ export function discoveryRowToProfile(row: DiscoveryProfileRow): Profile {
     // Nunca exponha ao cliente quem já curtiu o usuário antes do match.
     likesYou: false,
     verifiedConcept: row.is_adult_verified,
+    presentation: {
+      lookingForLabel,
+      lookingForChip: row.values[0] ?? 'Intenção clara',
+      galleryLabels: ['Perfil', 'Interesses', 'Valores', 'Conversa'],
+      education: 'Formação não informada',
+      languages: ['Não informado'],
+      secretTalent: row.prompts[0] ?? 'Conhecer conversando',
+      family: 'Não informado',
+      loveLanguage: 'Não informado',
+      educationLevel: 'Não informado',
+      communicationStyle: 'Não informado',
+      physicalActivity: 'Não informado',
+      drinking: 'Não informado',
+      smoking: 'Não informado',
+      socialMedia: 'Não informado',
+      music: {
+        title: 'Música favorita',
+        artist: 'A definir no perfil',
+        note: 'Conceito visual, sem áudio protegido.',
+      },
+    },
   };
 }
 
