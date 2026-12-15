@@ -7,6 +7,9 @@ import {
   remainingLikes,
   shouldMatch,
 } from '../src/domain/logic';
+import { exploreCategories, matchesExploreCategory } from '../src/domain/explore';
+import { defaultSettings, formatDistance } from '../src/domain/settings';
+import { darkTheme, getAppTheme, lightTheme } from '../src/theme';
 import type { Subscription, Swipe } from '../src/domain/types';
 
 const free: Subscription = { plan: 'free', active: false, simulated: true };
@@ -64,6 +67,97 @@ describe('filtros e compatibilidade', () => {
     const score = compatibility(['tecnologia', 'música', 'praia'], mockProfiles[0]);
     expect(score).toBeGreaterThan(70);
     expect(score).toBeLessThanOrEqual(98);
+  });
+});
+
+describe('configurações e preferências avançadas', () => {
+  it('tem estado padrão seguro e fictício', () => {
+    expect(defaultSettings.username).toBe('usuario.vinculo');
+    expect(defaultSettings.distanceUnit).toBe('km');
+    expect(defaultSettings.showProfile).toBe(true);
+    expect(defaultSettings.photoDataSharing).toBe(false);
+  });
+
+  it('formata distância em km e milhas', () => {
+    expect(formatDistance(10, 'km')).toContain('10 km');
+    expect(formatDistance(10, 'mi')).toContain('6 mi');
+  });
+
+  it('expande idade/distância e aplica preferências Premium', () => {
+    const expanded = filterProfiles(
+      mockProfiles,
+      {
+        minAge: 30,
+        maxAge: 30,
+        maxDistanceKm: 20,
+        intention: 'todas',
+        interest: '',
+        expandAge: true,
+        expandDistance: true,
+      },
+      new Set(),
+      new Set(),
+    );
+    expect(expanded.some((profile) => profile.id === 'camila')).toBe(true);
+
+    const premiumFiltered = filterProfiles(
+      mockProfiles,
+      {
+        minAge: 18,
+        maxAge: 99,
+        maxDistanceKm: 20000,
+        intention: 'todas',
+        interest: '',
+        minPhotos: 4,
+        requireBio: true,
+        selectedInterests: ['tecnologia'],
+        selectedLanguages: ['Português'],
+        premiumPreferences: {
+          lookingFor: 'Relacionamento sério',
+          zodiac: 'Áries',
+          pets: 'Tenho cachorro',
+        },
+      },
+      new Set(),
+      new Set(),
+    );
+    expect(premiumFiltered.map((profile) => profile.id)).toEqual(['mariana']);
+  });
+});
+
+describe('explorar e temas', () => {
+  it('todas as categorias têm perfis fictícios compatíveis', () => {
+    for (const category of exploreCategories) {
+      expect(
+        mockProfiles.some((profile) => matchesExploreCategory(profile, category.id)),
+      ).toBe(true);
+    }
+    expect(exploreCategories.map((category) => category.label)).toEqual(
+      expect.arrayContaining([
+        'Não monogâmico',
+        'Fãs de esporte',
+        'Amantes de comida',
+        'Autocuidado',
+        'Novas amizades',
+        'Viciados em série',
+        'Gamers',
+        'Relacionamento sério',
+        'Compromisso sério',
+        'Planos pra hoje?',
+        'Algo casual',
+        'Perfil verificado',
+      ]),
+    );
+  });
+
+  it('tema escuro é preto/branco e claro é branco/preto', () => {
+    expect(defaultSettings.darkMode).toBe(true);
+    expect(darkTheme.colors.background).toBe('#000000');
+    expect(darkTheme.colors.text).toBe('#ffffff');
+    expect(lightTheme.colors.background).toBe('#ffffff');
+    expect(lightTheme.colors.text).toBe('#000000');
+    expect(getAppTheme(true)).toBe(darkTheme);
+    expect(getAppTheme(false)).toBe(lightTheme);
   });
 });
 
