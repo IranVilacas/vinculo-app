@@ -2,15 +2,17 @@ import React from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { initials } from '../domain/logic';
 import type { Profile } from '../domain/types';
-import { theme } from '../theme';
+import { darkTheme, type AppTheme } from '../theme';
 
 interface Props {
   profile: Profile | null;
   onClose: () => void;
   onChat: () => void;
+  theme?: AppTheme;
 }
 
-export function MatchModal({ profile, onClose, onChat }: Props) {
+export function MatchModal({ profile, onClose, onChat, theme = darkTheme }: Props) {
+  const styles = createStyles(theme);
   return (
     <Modal visible={Boolean(profile)} animationType="fade" transparent onRequestClose={onClose}>
       <View style={styles.backdrop}>
@@ -40,9 +42,10 @@ export function MatchModal({ profile, onClose, onChat }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(theme: AppTheme) {
+  return StyleSheet.create({
   backdrop: { flex: 1, backgroundColor: 'rgba(15,23,42,0.72)', alignItems: 'center', justifyContent: 'center', padding: 22 },
-  card: { width: '100%', backgroundColor: theme.colors.surface, borderRadius: 30, padding: 24, alignItems: 'center' },
+  card: { width: '100%', backgroundColor: theme.colors.surface, borderWidth: 1, borderColor: theme.colors.border, borderRadius: 30, padding: 24, alignItems: 'center' },
   heart: { color: theme.colors.primary, fontSize: 44 },
   title: { fontSize: 32, fontWeight: '900', color: theme.colors.text },
   avatar: { width: 112, height: 112, borderRadius: 56, alignItems: 'center', justifyContent: 'center', marginVertical: 18 },
@@ -52,4 +55,5 @@ const styles = StyleSheet.create({
   primaryText: { color: theme.colors.white, fontWeight: '800' },
   secondary: { padding: 14 },
   secondaryText: { color: theme.colors.muted, fontWeight: '700' },
-});
+  });
+}
