@@ -134,3 +134,17 @@ tests/supabase-config.test.ts   testes de configuração/fallback
 - Fotos, verificação adulta real, moderação operacional e pagamento real ainda não foram implementados.
 - Distâncias dos perfis fictícios são valores de demonstração.
 - Preços são conceitos definidos para o protótipo e devem ser revisados antes de cobrança.
+
+## Preparação para Google Play e App Store
+
+O projeto está configurado para builds de loja Android/iOS, mas **ainda não está pronto para publicação pública**: perfis são fictícios/mock, Supabase não está conectado e Premium é demonstrativo.
+
+Checklist, ficha pt-BR, privacidade/termos em rascunho, formulários de segurança/idade, screenshots, contas e bloqueios estão em [`docs/lojas/README.md`](docs/lojas/README.md).
+
+Scripts de produção (não executam publicação sozinhos):
+
+```bash
+npm run config:check
+npm run build:android:production  # AAB para Google Play
+npm run build:ios:production      # IPA para App Store Connect/TestFlight
+```
