@@ -21,6 +21,7 @@ export type ProfileRow = {
   values: string[];
   prompts: string[];
   photo_url: string | null;
+  photo_urls: string[];
   city: string;
   state: string;
   country: string;
@@ -112,6 +113,7 @@ export type DiscoveryProfileRow = {
   distance_km: number | null;
   is_adult_verified: boolean;
   photo_url?: string | null;
+  photo_urls?: string[] | null;
 };
 
 export type RecordSwipeRow = {
@@ -139,6 +141,8 @@ export type MatchListRow = {
   state: string;
   country: string;
   is_adult_verified: boolean;
+  photo_url?: string | null;
+  photo_urls?: string[] | null;
 };
 
 type Table<Row, Insert, Update> = {

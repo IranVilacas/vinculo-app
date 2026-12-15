@@ -12,6 +12,7 @@ import type {
   Profile,
   Subscription,
 } from '../domain/types';
+import { normalizeProfilePhotos } from '../domain/photos';
 
 const GRADIENTS: Array<[string, string]> = [
   ['#e11d63', '#f59e0b'],
@@ -55,8 +56,8 @@ export function profileRowToCurrentUser(row: ProfileRow): CurrentUser {
       longitude: row.longitude_approx ?? undefined,
     },
     adultVerified: row.is_adult_verified,
-    photoUrl: row.photo_url ?? undefined,
-    photoUrls: row.photo_url ? [row.photo_url] : [],
+    photoUrl: normalizeProfilePhotos(row.photo_urls, row.photo_url)[0],
+    photoUrls: normalizeProfilePhotos(row.photo_urls, row.photo_url),
   };
 }
 
@@ -83,7 +84,7 @@ export function discoveryRowToProfile(row: DiscoveryProfileRow): Profile {
     prompts: row.prompts,
     // Nunca exponha ao cliente quem já curtiu o usuário antes do match.
     likesYou: false,
-    photoUrls: row.photo_url ? [row.photo_url] : [],
+    photoUrls: normalizeProfilePhotos(row.photo_urls, row.photo_url),
     verifiedConcept: row.is_adult_verified,
     presentation: {
       lookingForLabel,
@@ -127,7 +128,8 @@ export function matchRowToProfile(row: MatchListRow): Profile {
     country: row.country,
     distance_km: null,
     is_adult_verified: row.is_adult_verified,
-    photo_url: null,
+    photo_url: row.photo_url ?? null,
+    photo_urls: row.photo_urls ?? [],
   });
 }
 

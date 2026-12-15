@@ -211,9 +211,9 @@ Fluxo correto de produção:
 
 Nunca ative Premium apenas porque o botão foi tocado no cliente. Os preços atuais — R$ 10/dia, R$ 29/mês e R$ 359/ano com selo de 10% de desconto — são conceito de protótipo e precisam de revisão comercial, fiscal e das regras das lojas.
 
-## 9. Storage de fotos no futuro
+## 9. Storage e galeria de fotos
 
-Ainda não há upload de fotos nesta etapa.
+A galeria aceita até 10 fotos ordenadas; `profiles.photo_urls[1]` é a principal e `photo_url` é sincronizado com ela. Reexecute `supabase/schema.sql` após atualizar o app.
 
 Quando implementar:
 

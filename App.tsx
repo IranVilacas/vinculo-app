@@ -16,6 +16,7 @@ import {
   TextInput,
   View,
   Image,
+  Modal,
 } from 'react-native';
 import { AuthScreen } from './src/components/AuthScreen';
 import { MatchModal } from './src/components/MatchModal';
@@ -65,7 +66,8 @@ import {
   type AuthUserSummary,
 } from './src/services/auth';
 import { listDiscoveryProfiles, listWhoLikedMe } from './src/services/discovery';
-import { uploadProfilePhoto } from './src/services/photos';
+import { uploadProfilePhotos } from './src/services/photos';
+import { addProfilePhotos, MAX_PROFILE_PHOTOS, moveProfilePhoto, normalizeProfilePhotos, removeProfilePhoto, setPrimaryProfilePhoto } from './src/domain/photos';
 import { listMatches } from './src/services/matches';
 import {
   listMessages,
@@ -123,6 +125,7 @@ export default function App() {
   const [activeMatchId, setActiveMatchId] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
   const [chatSearch, setChatSearch] = useState('');
+  const [photoViewerIndex, setPhotoViewerIndex] = useState<number | null>(null);
   const [likesFilter, setLikesFilter] = useState<'type'|'recent'|'distance'|'online'>('type');
   const [locationSearch, setLocationSearch] = useState('');
   const [locationStatus, setLocationStatus] = useState('Localização manual: Rio das Ostras, RJ, Brasil');
@@ -204,10 +207,43 @@ export default function App() {
     AsyncStorage.setItem('vinculo.theme.darkMode.v1', String(settings.darkMode)).catch(() => undefined);
   }, [settings.darkMode, themeLoaded]);
 
-  useEffect(()=>{AsyncStorage.getItem('vinculo.profile.photo.v1').then(uri=>{if(uri)setUser(p=>p.photoUrl?p:{...p,photoUrl:uri,photoUrls:[uri]});}).catch(()=>undefined);},[]);
+  useEffect(()=>{void (async()=>{try{const saved=await AsyncStorage.getItem('vinculo.profile.photos.v2');const legacy=await AsyncStorage.getItem('vinculo.profile.photo.v1');const parsed=saved?JSON.parse(saved):null;const photos=normalizeProfilePhotos(Array.isArray(parsed)?parsed:[],legacy);if(photos.length)setUser(p=>normalizeProfilePhotos(p.photoUrls,p.photoUrl).length?p:{...p,photoUrl:photos[0],photoUrls:photos});}catch{}})();},[]);
   async function refreshWhoLiked(){ if(!premium){setWhoLiked([]);return;} try{setWhoLiked(await listWhoLikedMe());}catch{setWhoLiked([]);} }
   useEffect(()=>{ if(tab==='likes') void refreshWhoLiked(); },[tab,premium]);
-  async function addProfilePhoto(){ const perm=await ImagePicker.requestMediaLibraryPermissionsAsync(); if(!perm.granted){Alert.alert('Permissão necessária','Autorize acesso às fotos para adicionar foto ao perfil.');return;} const result=await ImagePicker.launchImageLibraryAsync({mediaTypes:['images'],allowsEditing:true,aspect:[3,4],quality:0.85}); if(result.canceled||!result.assets[0])return; const uri=await uploadProfilePhoto(result.assets[0].uri); const next={...user,photoUrl:uri,photoUrls:[uri]}; setUser(next); await AsyncStorage.setItem('vinculo.profile.photo.v1',uri).catch(()=>undefined); Alert.alert('Foto adicionada','Foto do perfil atualizada. Salve o perfil para confirmar.'); }
+  const profilePhotos = normalizeProfilePhotos(user.photoUrls, user.photoUrl);
+  async function persistProfilePhotos(photos: string[], message: string) {
+    const normalized = normalizeProfilePhotos(photos, photos[0]);
+    const next = { ...user, photoUrl: normalized[0], photoUrls: normalized };
+    setUser(next);
+    await AsyncStorage.multiSet([
+      ['vinculo.profile.photos.v2', JSON.stringify(normalized)],
+      ['vinculo.profile.photo.v1', normalized[0] ?? ''],
+    ]).catch(() => undefined);
+    if (isSupabaseMode) await saveProfile(next, false);
+    Alert.alert('Galeria atualizada', message);
+  }
+  async function addProfilePhotosFromGallery() {
+    const remaining = MAX_PROFILE_PHOTOS - profilePhotos.length;
+    if (remaining <= 0) { Alert.alert('Limite atingido', 'Sua galeria já tem 10 fotos. Remova uma para adicionar outra.'); return; }
+    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!perm.granted) { Alert.alert('Permissão necessária', 'Autorize acesso às fotos para montar sua galeria.'); return; }
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      allowsMultipleSelection: true,
+      selectionLimit: remaining,
+      orderedSelection: true,
+      quality: 0.85,
+    });
+    if (result.canceled || !result.assets.length) return;
+    const uploaded = await uploadProfilePhotos(result.assets.slice(0, remaining).map((asset) => asset.uri));
+    const nextPhotos = addProfilePhotos(profilePhotos, uploaded);
+    await persistProfilePhotos(nextPhotos, `${nextPhotos.length} de 10 fotos. A primeira é sua foto principal.`);
+  }
+  async function updateGallery(photos: string[], message: string) {
+    setPhotoViewerIndex(null);
+    await persistProfilePhotos(photos, message);
+  }
+
   async function refreshMatchesAndMessages() {
     const matchRows = await listMatches();
     setMatches(matchRows.map((item) => item.match));
@@ -258,6 +294,8 @@ export default function App() {
           intention: user.intention,
           interests: user.interests,
           location: user.location,
+          photoUrl: profilePhotos[0] ?? null,
+          photoUrls: profilePhotos,
         });
       }
       if (ownProfile) setUser(ownProfile);
@@ -675,7 +713,8 @@ export default function App() {
         displayName: nextUser.name,
         birthDate: nextUser.birthDate ?? birthDateForAge(nextUser.age),
         bio: nextUser.bio,
-          photoUrl: nextUser.photoUrl ?? null,
+          photoUrl: normalizeProfilePhotos(nextUser.photoUrls, nextUser.photoUrl)[0] ?? null,
+          photoUrls: normalizeProfilePhotos(nextUser.photoUrls, nextUser.photoUrl),
         occupation: nextUser.occupation,
         intention: nextUser.intention,
         interests: nextUser.interests,
@@ -1268,7 +1307,7 @@ export default function App() {
               <>
                 <View style={styles.profileTop}>
                   <View style={styles.profileThumbStack}>
-                    {(user.photoUrls?.length ? user.photoUrls.slice(0,2) : [user.photoUrl]).map((uri,index)=> uri ? (
+                    {(profilePhotos.length ? profilePhotos.slice(0,2) : [undefined]).map((uri,index)=> uri ? (
                       <Image key={`${uri}-${index}`} source={{uri}} style={[styles.profileThumb,index===1 && styles.profileThumbBack]} />
                     ) : (
                       <View key={index} style={[styles.profileThumb,styles.profileThumbFallback,index===1 && styles.profileThumbBack]}><Text style={styles.miniInitials}>{initials(user.name)}</Text></View>
@@ -1288,17 +1327,22 @@ export default function App() {
                 </ScrollView>
                 <Text style={styles.bigSection}>Minhas fotos</Text>
                 <View style={styles.photosCard}>
-                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.photosStrip}>
-                    {(user.photoUrls?.length ? user.photoUrls : user.photoUrl ? [user.photoUrl] : []).map((uri)=>(
-                      <Image key={uri} source={{uri}} style={styles.stripPhoto} />
+                  <Text style={styles.muted}>{profilePhotos.length} de 10 fotos · toque para ver · a primeira é a principal</Text>
+                  <View style={styles.photosGrid}>
+                    {profilePhotos.map((uri,index)=>(
+                      <Pressable key={`${uri}-${index}`} style={styles.gallerySlot} onPress={()=>setPhotoViewerIndex(index)}>
+                        <Image source={{uri}} style={styles.galleryPhoto} />
+                        {index===0 && <View style={styles.primaryBadge}><Text style={styles.primaryBadgeText}>Principal</Text></View>}
+                        <View style={styles.photoNumber}><Text style={styles.photoNumberText}>{index+1}</Text></View>
+                      </Pressable>
                     ))}
-                    {Array.from({length: Math.max(1, 6-(user.photoUrls?.length ?? (user.photoUrl?1:0)))}).map((_,index)=>(
-                      <Pressable key={index} style={styles.stripPhotoEmpty} onPress={()=>void addProfilePhoto()}><Text style={styles.stripPlus}>＋</Text></Pressable>
+                    {Array.from({length: MAX_PROFILE_PHOTOS-profilePhotos.length}).map((_,index)=>(
+                      <Pressable key={`empty-${index}`} style={[styles.gallerySlot,styles.galleryEmpty]} onPress={()=>void addProfilePhotosFromGallery()}><Text style={styles.stripPlus}>＋</Text></Pressable>
                     ))}
-                  </ScrollView>
+                  </View>
                   <View style={styles.row}>
-                    <Text style={[styles.muted,styles.flex]}>Dica: adicione variedade às suas fotos</Text>
-                    <Pressable style={styles.whitePill} onPress={()=>void addProfilePhoto()}><Text style={styles.whitePillText}>Editar</Text></Pressable>
+                    <Text style={[styles.muted,styles.flex]}>Selecione várias fotos de uma vez na galeria</Text>
+                    <Pressable style={styles.whitePill} onPress={()=>void addProfilePhotosFromGallery()}><Text style={styles.whitePillText}>Adicionar</Text></Pressable>
                   </View>
                 </View>
                 <Text style={styles.bigSection}>Minhas perguntas</Text>
@@ -1394,6 +1438,28 @@ export default function App() {
           </ScrollView>
         </>
       )}
+
+      <Modal visible={photoViewerIndex!==null} transparent animationType="fade" onRequestClose={()=>setPhotoViewerIndex(null)}>
+        <View style={styles.photoViewerBackdrop}>
+          {photoViewerIndex!==null && profilePhotos[photoViewerIndex] && (<>
+            <Image source={{uri:profilePhotos[photoViewerIndex]}} style={styles.photoViewerImage} resizeMode="contain" />
+            <Text style={styles.photoViewerTitle}>Foto {photoViewerIndex+1} de {profilePhotos.length}{photoViewerIndex===0?' · Principal':''}</Text>
+            <View style={styles.photoViewerActions}>
+              <Pressable style={styles.photoAction} onPress={()=>setPhotoViewerIndex(Math.max(0,photoViewerIndex-1))}><Text style={styles.photoActionText}>‹ Anterior</Text></Pressable>
+              <Pressable style={styles.photoAction} onPress={()=>setPhotoViewerIndex(Math.min(profilePhotos.length-1,photoViewerIndex+1))}><Text style={styles.photoActionText}>Próxima ›</Text></Pressable>
+            </View>
+            <View style={styles.photoViewerActions}>
+              <Pressable style={styles.photoAction} onPress={()=>void updateGallery(moveProfilePhoto(profilePhotos,photoViewerIndex,-1),'Ordem das fotos atualizada.')}><Text style={styles.photoActionText}>← Mover</Text></Pressable>
+              <Pressable style={styles.photoAction} onPress={()=>void updateGallery(moveProfilePhoto(profilePhotos,photoViewerIndex,1),'Ordem das fotos atualizada.')}><Text style={styles.photoActionText}>Mover →</Text></Pressable>
+            </View>
+            <View style={styles.photoViewerActions}>
+              {photoViewerIndex!==0 && <Pressable style={styles.photoActionPrimary} onPress={()=>void updateGallery(setPrimaryProfilePhoto(profilePhotos,photoViewerIndex),'Foto principal atualizada.')}><Text style={styles.photoActionText}>Tornar principal</Text></Pressable>}
+              <Pressable style={styles.photoActionDanger} onPress={()=>void updateGallery(removeProfilePhoto(profilePhotos,photoViewerIndex),'Foto removida da galeria.')}><Text style={styles.photoActionText}>Remover</Text></Pressable>
+              <Pressable style={styles.photoAction} onPress={()=>setPhotoViewerIndex(null)}><Text style={styles.photoActionText}>Fechar</Text></Pressable>
+            </View>
+          </>)}
+        </View>
+      </Modal>
 
       <View style={styles.bottomNav}>
         {bottomTabs.map((item) => {
@@ -1682,6 +1748,22 @@ function createStyles(theme: AppTheme) {
   stripPhoto:{width:92,height:128,borderRadius:14},
   stripPhotoEmpty:{width:92,height:128,borderRadius:14,backgroundColor:theme.colors.surfaceMuted,alignItems:'center',justifyContent:'center'},
   stripPlus:{color:theme.colors.muted,fontSize:34,fontWeight:'900'},
+  photosGrid:{flexDirection:'row',flexWrap:'wrap',gap:8},
+  gallerySlot:{width:'18%',aspectRatio:0.72,borderRadius:14,overflow:'hidden',position:'relative'},
+  galleryPhoto:{width:'100%',height:'100%'},
+  galleryEmpty:{backgroundColor:theme.colors.surfaceMuted,alignItems:'center',justifyContent:'center'},
+  primaryBadge:{position:'absolute',left:4,bottom:4,backgroundColor:'#e11d63',borderRadius:999,paddingHorizontal:6,paddingVertical:3},
+  primaryBadgeText:{color:'#fff',fontSize:10,fontWeight:'900'},
+  photoNumber:{position:'absolute',right:4,top:4,backgroundColor:'rgba(0,0,0,0.65)',borderRadius:999,minWidth:22,height:22,alignItems:'center',justifyContent:'center'},
+  photoNumberText:{color:'#fff',fontSize:11,fontWeight:'900'},
+  photoViewerBackdrop:{flex:1,backgroundColor:'rgba(0,0,0,0.94)',padding:18,gap:12,justifyContent:'center'},
+  photoViewerImage:{width:'100%',height:'62%',borderRadius:22},
+  photoViewerTitle:{color:'#fff',fontSize:18,fontWeight:'900',textAlign:'center'},
+  photoViewerActions:{flexDirection:'row',flexWrap:'wrap',gap:8,justifyContent:'center'},
+  photoAction:{backgroundColor:'#27272a',borderRadius:999,paddingHorizontal:16,paddingVertical:11},
+  photoActionPrimary:{backgroundColor:'#e11d63',borderRadius:999,paddingHorizontal:16,paddingVertical:11},
+  photoActionDanger:{backgroundColor:'#7f1d1d',borderRadius:999,paddingHorizontal:16,paddingVertical:11},
+  photoActionText:{color:'#fff',fontWeight:'900'},
   whitePill:{backgroundColor:'#fff',borderRadius:999,paddingHorizontal:24,paddingVertical:12},
   whitePillText:{color:'#000',fontWeight:'900',fontSize:16},
   promptGrid:{flexDirection:'row',gap:12},

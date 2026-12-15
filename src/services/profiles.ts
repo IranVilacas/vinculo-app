@@ -4,6 +4,7 @@ import { getCurrentUserId } from './auth';
 import { assertNoError, requireData, ServiceError } from './errors';
 import { preferencesRowToPreferences, profileRowToCurrentUser } from './mappers';
 import { mockState } from './mockState';
+import { normalizeProfilePhotos } from '../domain/photos';
 
 export interface UpsertProfileInput {
   displayName: string;
@@ -18,6 +19,7 @@ export interface UpsertProfileInput {
   latitudeApprox?: number | null;
   longitudeApprox?: number | null;
   photoUrl?: string | null;
+  photoUrls?: string[];
 }
 
 function cleanList(values: string[] | undefined, maxItems = 30): string[] {
@@ -51,6 +53,7 @@ export async function getOwnProfile(): Promise<CurrentUser | null> {
 
 export async function upsertOwnProfile(input: UpsertProfileInput): Promise<CurrentUser> {
   assertAdultBirthDate(input.birthDate);
+  const photoUrls = normalizeProfilePhotos(input.photoUrls, input.photoUrl);
   if (input.displayName.trim().length < 2) {
     throw new ServiceError('Informe um nome com pelo menos 2 caracteres.', 'invalid_name');
   }
@@ -65,8 +68,8 @@ export async function upsertOwnProfile(input: UpsertProfileInput): Promise<Curre
       intention: input.intention,
       interests: cleanList(input.interests),
       location: input.location,
-      photoUrl: input.photoUrl ?? mockState.currentUser.photoUrl,
-      photoUrls: input.photoUrl ? [input.photoUrl] : mockState.currentUser.photoUrls,
+      photoUrl: photoUrls[0],
+      photoUrls,
     };
     return { ...mockState.currentUser };
   }
@@ -90,7 +93,8 @@ export async function upsertOwnProfile(input: UpsertProfileInput): Promise<Curre
         country: input.location.country,
         latitude_approx: input.latitudeApprox ?? null,
         longitude_approx: input.longitudeApprox ?? null,
-        photo_url: input.photoUrl ?? null,
+        photo_url: photoUrls[0] ?? null,
+        photo_urls: photoUrls,
       },
       { onConflict: 'id' },
     )

@@ -152,3 +152,7 @@ npm run build:android:production  # AAB para Google Play
 npm run build:ios:production      # IPA para App Store Connect/TestFlight
 npm run build:ios:testflight      # perfil TestFlight (requer Apple Developer)
 ```
+
+## Galeria de fotos
+
+O perfil aceita até **10 fotos** selecionadas da galeria em Android, iOS e web. A primeira foto é a única principal; toque em uma foto para ampliar, trocar a principal, reordenar ou remover. No Supabase, a ordem fica em `profiles.photo_urls`, `photo_url` guarda a principal e os arquivos usam o bucket privado `profile-photos`. Reexecute `supabase/schema.sql` para ativar a coluna e as RPCs atualizadas.

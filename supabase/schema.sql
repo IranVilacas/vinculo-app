@@ -40,6 +40,14 @@ create table if not exists public.profiles (
 
 alter table public.profiles add column if not exists prompts text[] not null default '{}';
 alter table public.profiles add column if not exists photo_url text;
+-- Galeria ordenada com até 10 fotos; photo_urls[1] é a única foto principal e
+-- photo_url é mantido sincronizado para compatibilidade.
+alter table public.profiles add column if not exists photo_urls text[] not null default '{}';
+update public.profiles set photo_urls=array[photo_url] where photo_url is not null and cardinality(photo_urls)=0;
+update public.profiles set photo_url=photo_urls[1] where cardinality(photo_urls)>0;
+do $$ begin
+  alter table public.profiles add constraint profiles_photo_urls_max_10 check (cardinality(photo_urls)<=10);
+exception when duplicate_object then null; end $$;
 
 create table if not exists public.preferences (
   user_id uuid primary key references public.profiles(id) on delete cascade,
@@ -199,11 +207,11 @@ revoke all on public.profiles, public.preferences, public.swipes, public.matches
 grant select on public.profiles to authenticated;
 grant insert (
   id, display_name, birth_date, bio, occupation, intention, interests, values,
-  prompts, city, state, country, latitude_approx, longitude_approx, photo_url
+  prompts, city, state, country, latitude_approx, longitude_approx, photo_url, photo_urls
 ) on public.profiles to authenticated;
 grant update (
   display_name, birth_date, bio, occupation, intention, interests, values,
-  prompts, city, state, country, latitude_approx, longitude_approx, photo_url, is_active
+  prompts, city, state, country, latitude_approx, longitude_approx, photo_url, photo_urls, is_active
 ) on public.profiles to authenticated;
 
 grant select, insert, update on public.preferences to authenticated;
@@ -302,6 +310,7 @@ create policy "reports_select_own" on public.reports
 create policy "reports_insert_own" on public.reports
   for insert with check (auth.uid() = reporter_id);
 
+drop function if exists public.get_discovery_profiles(integer, integer, integer, text, text, text, text, text, integer);
 -- Descoberta segura: não retorna coordenadas, e-mail, nascimento ou quem curtiu você.
 create or replace function public.get_discovery_profiles(
   p_min_age integer default 18,
@@ -329,7 +338,8 @@ returns table (
   country text,
   distance_km numeric,
   is_adult_verified boolean,
-  photo_url text
+  photo_url text,
+  photo_urls text[]
 )
 language plpgsql
 security definer
@@ -394,7 +404,8 @@ begin
       )))::numeric, 1)
     end as distance_km,
     candidate.is_adult_verified,
-    candidate.photo_url
+    coalesce(candidate.photo_urls[1],candidate.photo_url),
+    case when cardinality(candidate.photo_urls)>0 then candidate.photo_urls[1:10] when candidate.photo_url is not null then array[candidate.photo_url] else '{}'::text[] end
   from public.profiles candidate
   where candidate.id <> v_user_id
     and candidate.is_active
@@ -562,6 +573,7 @@ begin
 end;
 $$;
 
+drop function if exists public.get_my_matches();
 -- Lista matches sem abrir leitura geral da tabela profiles.
 create or replace function public.get_my_matches()
 returns table (
@@ -581,7 +593,9 @@ returns table (
   city text,
   state text,
   country text,
-  is_adult_verified boolean
+  is_adult_verified boolean,
+  photo_url text,
+  photo_urls text[]
 )
 language plpgsql
 security definer
@@ -615,7 +629,9 @@ begin
     other.city,
     other.state,
     other.country,
-    other.is_adult_verified
+    other.is_adult_verified,
+    coalesce(other.photo_urls[1],other.photo_url),
+    case when cardinality(other.photo_urls)>0 then other.photo_urls[1:10] when other.photo_url is not null then array[other.photo_url] else '{}'::text[] end
   from public.matches m
   join public.profiles other
     on other.id = case when m.user_a_id = v_user_id then m.user_b_id else m.user_a_id end
@@ -657,16 +673,17 @@ end;
 $$;
 
 
+drop function if exists public.get_who_liked_me();
 -- Quem curtiu você: somente assinante Plus/Premium ativo.
 create or replace function public.get_who_liked_me()
-returns table (id uuid,display_name text,age integer,bio text,occupation text,intention text,interests text[],"values" text[],prompts text[],city text,state text,country text,distance_km numeric,is_adult_verified boolean,photo_url text)
+returns table (id uuid,display_name text,age integer,bio text,occupation text,intention text,interests text[],"values" text[],prompts text[],city text,state text,country text,distance_km numeric,is_adult_verified boolean,photo_url text,photo_urls text[])
 language plpgsql security definer set search_path=public,pg_temp as $$
 declare v_user_id uuid:=auth.uid(); v_is_premium boolean:=false;
 begin
  if v_user_id is null then raise exception 'auth_required'; end if;
  select exists(select 1 from public.subscriptions s where s.user_id=v_user_id and s.status='active' and s.plan<>'free' and (s.current_period_end is null or s.current_period_end>now())) into v_is_premium;
  if not v_is_premium then raise exception 'premium_required'; end if;
- return query select p.id,p.display_name,extract(year from age(current_date,p.birth_date))::integer,p.bio,p.occupation,p.intention,p.interests,p.values,p.prompts,p.city,p.state,p.country,null::numeric,p.is_adult_verified,p.photo_url
+ return query select p.id,p.display_name,extract(year from age(current_date,p.birth_date))::integer,p.bio,p.occupation,p.intention,p.interests,p.values,p.prompts,p.city,p.state,p.country,null::numeric,p.is_adult_verified,coalesce(p.photo_urls[1],p.photo_url),case when cardinality(p.photo_urls)>0 then p.photo_urls[1:10] when p.photo_url is not null then array[p.photo_url] else '{}'::text[] end
  from public.swipes sw join public.profiles p on p.id=sw.from_user_id
  where sw.to_user_id=v_user_id and sw.action<>'pass' and p.is_active and p.is_adult_verified
  and not exists(select 1 from public.matches m where m.user_a_id=least(v_user_id,p.id) and m.user_b_id=greatest(v_user_id,p.id) and m.status='active')
