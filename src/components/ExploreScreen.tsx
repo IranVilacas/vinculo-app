@@ -9,6 +9,7 @@ import { compatibility, initials } from '../domain/logic';
 import { formatDistance } from '../domain/settings';
 import type { DistanceUnit, Profile } from '../domain/types';
 import type { AppTheme } from '../theme';
+import { ExploreIllustration } from './ExploreIllustration';
 
 interface Props {
   profiles: Profile[];
@@ -103,7 +104,7 @@ export function ExploreScreen({
 
             <View style={[styles.categoryHero, { backgroundColor: selectedCategory.colors[0] }]}>
               <View style={[styles.heroGlow, { backgroundColor: selectedCategory.colors[1] }]} />
-              <Text style={styles.heroSymbol}>{selectedCategory.symbol}</Text>
+              <ExploreIllustration category={selectedCategory} size="hero" />
               <View style={styles.heroFooter}>
                 <View style={styles.flex}>
                   <Text style={styles.heroTitle}>{selectedCategory.label}</Text>
@@ -217,9 +218,7 @@ export function ExploreScreen({
                     <View style={styles.actualCountBadge}>
                       <Text style={styles.actualCountText}>{actualCount} no MVP</Text>
                     </View>
-                    <View style={styles.symbolWrap}>
-                      <Text style={styles.symbol}>{category.symbol}</Text>
-                    </View>
+                    <ExploreIllustration category={category} />
                     <View style={styles.cardFooter}>
                       <Text style={styles.categoryLabel} numberOfLines={2}>{category.label}</Text>
                       <Text style={styles.categoryCount}>{category.fictionalCount}</Text>
@@ -307,7 +306,7 @@ function createStyles(theme: AppTheme) {
     },
     categoryCard: {
       width: '48.5%',
-      height: 218,
+      height: 238,
       borderRadius: 24,
       overflow: 'hidden',
       padding: 15,
@@ -326,18 +325,6 @@ function createStyles(theme: AppTheme) {
       paddingVertical: 5,
     },
     actualCountText: { color: '#ffffff', fontSize: 11, fontWeight: '900' },
-    symbolWrap: {
-      alignSelf: 'center',
-      width: 86,
-      height: 86,
-      borderRadius: 43,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: 'rgba(255,255,255,0.2)',
-      borderWidth: 1,
-      borderColor: 'rgba(255,255,255,0.55)',
-    },
-    symbol: { color: '#ffffff', fontSize: 38, fontWeight: '900', textAlign: 'center' },
     cardFooter: {
       flexDirection: 'row',
       alignItems: 'flex-end',
@@ -368,7 +355,7 @@ function createStyles(theme: AppTheme) {
     backButton: { alignSelf: 'flex-start', paddingVertical: 8, paddingRight: 12 },
     backButtonText: { color: colors.text, fontSize: 19, fontWeight: '900' },
     categoryHero: {
-      minHeight: 218,
+      minHeight: 258,
       borderRadius: 28,
       overflow: 'hidden',
       padding: 20,
@@ -384,17 +371,6 @@ function createStyles(theme: AppTheme) {
       right: -110,
       top: -120,
       opacity: 0.5,
-    },
-    heroSymbol: {
-      alignSelf: 'center',
-      color: '#ffffff',
-      fontSize: 58,
-      fontWeight: '900',
-      backgroundColor: 'rgba(255,255,255,0.2)',
-      borderRadius: 999,
-      paddingHorizontal: 24,
-      paddingVertical: 10,
-      overflow: 'hidden',
     },
     heroFooter: { flexDirection: 'row', alignItems: 'flex-end', gap: 14 },
     heroTitle: {
