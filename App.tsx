@@ -251,7 +251,7 @@ export default function App() {
       return;
     }
 
-    const position = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+    const position = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Lowest });
     const places = await Location.reverseGeocodeAsync(position.coords);
     const place = places[0];
     const city = place?.city ?? place?.subregion ?? 'Sua região';
