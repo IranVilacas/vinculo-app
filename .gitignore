@@ -1,0 +1,18 @@
+node_modules/
+.expo/
+dist/
+dist-validation/
+dist-web-validation/
+web-build/
+*.log
+.DS_Store
+
+# Segredos e ambientes locais. Somente o exemplo sem valores reais é versionado.
+.env
+.env.*
+!.env.example
+*.keystore
+*.jks
+*.p12
+*.pem
+supabase/.temp/
