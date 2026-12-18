@@ -156,3 +156,14 @@ npm run build:ios:testflight      # perfil TestFlight (requer Apple Developer)
 ## Galeria de fotos
 
 O perfil aceita até **10 fotos** selecionadas da galeria em Android, iOS e web. A primeira foto é a única principal; toque em uma foto para ampliar, trocar a principal, reordenar ou remover. No Supabase, a ordem fica em `profiles.photo_urls`, `photo_url` guarda a principal e os arquivos usam o bucket privado `profile-photos`. Reexecute `supabase/schema.sql` para ativar a coluna e as RPCs atualizadas.
+
+---
+<!-- marca-iran-vilacas -->
+### ✦ Marca do autor
+
+<p align="center"><img src="https://raw.githubusercontent.com/IranVilacas/IranVilacas/main/assets/marca-iran.jpg" alt="Marca de Iran Vilacas" width="420"></p>
+
+**Iran Vilacas** — Analista de Desenvolvimento Jr. | Sistemas de Informação  
+[GitHub](https://github.com/IranVilacas) · [LinkedIn](https://www.linkedin.com/in/iran-vilacas-0ba99320a/) · Rio das Ostras/RJ, Brasil
+
+> Construído com curiosidade, código e persistência. — **Iran Vilacas**
